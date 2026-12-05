@@ -10,51 +10,51 @@ const services = [
   {
     icon: "♡",
     title: "Matching & Dating",
-    description: "Meet new people and build meaningful connections.",
-    status: "Coming Soon"
+    description: "Meet new people, discover compatible connections and build meaningful relationships.",
+    status: "Coming Soon",
   },
   {
-    icon: "◉",
+    icon: "◎",
     title: "Community",
-    description: "Connect, share ideas and interact with members.",
-    status: "Coming Soon"
+    description: "Join communities, share ideas, participate in discussions and connect with members.",
+    status: "Coming Soon",
   },
   {
     icon: "▶",
     title: "Videos & Entertainment",
-    description: "Discover videos and entertainment from creators.",
-    status: "Coming Soon"
+    description: "Watch entertaining videos, discover creators and explore engaging content.",
+    status: "Coming Soon",
   },
   {
     icon: "✉",
-    title: "Messaging",
-    description: "Chat privately and stay connected with others.",
-    status: "Coming Soon"
+    title: "Private Messaging",
+    description: "Send private messages, share conversations and stay connected.",
+    status: "Coming Soon",
   },
   {
     icon: "◉",
     title: "Voice & Video Calls",
-    description: "Connect through voice and video conversations.",
-    status: "Coming Soon"
+    description: "Connect with people through voice and face-to-face video conversations.",
+    status: "Coming Soon",
   },
   {
     icon: "◇",
     title: "Marketplace",
-    description: "Discover products, services and lifestyle offers.",
-    status: "Coming Soon"
+    description: "Discover products, services and opportunities from the VIVAHUB community.",
+    status: "Coming Soon",
   },
   {
     icon: "✦",
     title: "Creator Studio",
-    description: "Build your audience and manage creator content.",
-    status: "Coming Soon"
+    description: "Publish content, grow your audience and explore creator opportunities.",
+    status: "Coming Soon",
   },
   {
     icon: "♛",
     title: "VIVAHUB Premium",
-    description: "Explore additional features and membership benefits.",
-    status: "Coming Soon"
-  }
+    description: "Explore enhanced features, exclusive benefits and premium experiences.",
+    status: "Coming Soon",
+  },
 ];
 
 export default function Home() {
@@ -67,21 +67,29 @@ export default function Home() {
     let mounted = true;
 
     async function loadSession() {
-      const { data, error } = await supabase.auth.getSession();
+      try {
+        const { data, error } = await supabase.auth.getSession();
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      if (!error) {
-        setUser(data.session?.user ?? null);
+        if (!error) {
+          setUser(data.session?.user ?? null);
+        }
+      } catch {
+        if (mounted) {
+          setUser(null);
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
       }
-
-      setLoading(false);
     }
 
-    loadSession();
+    void loadSession();
 
     const {
-      data: { subscription }
+      data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (mounted) {
         setUser(session?.user ?? null);
@@ -100,30 +108,35 @@ export default function Home() {
 
     setLoggingOut(true);
 
-    const { error } = await supabase.auth.signOut();
+    try {
+      const { error } = await supabase.auth.signOut();
 
-    if (error) {
-      alert(error.message);
+      if (error) {
+        alert(error.message);
+        return;
+      }
+
+      setUser(null);
+      window.location.href = "/";
+    } catch {
+      alert("Unable to log out. Please try again.");
+    } finally {
       setLoggingOut(false);
-      return;
     }
-
-    setUser(null);
-    setLoggingOut(false);
   }
 
   return (
     <main className="min-h-screen overflow-hidden bg-[#080808] text-white">
       <header className="sticky top-0 z-40 border-b border-[#C49A45]/20 bg-[#080808]/95 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <Link
             href="/"
-            className="shrink-0 text-2xl font-black tracking-[0.16em] text-[#D6AD55]"
+            className="shrink-0 text-xl font-black tracking-[0.14em] text-[#D6AD55] sm:text-2xl"
           >
             VIVA<span className="text-white">HUB</span>.
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm text-gray-300 md:flex">
+          <nav className="hidden items-center gap-6 text-sm text-gray-300 md:flex">
             <a href="#dashboard" className="transition hover:text-[#D6AD55]">
               Home
             </a>
@@ -134,6 +147,7 @@ export default function Home() {
               Premium
             </a>
             <button
+              type="button"
               onClick={() => setShowAgeInfo(true)}
               className="transition hover:text-[#D6AD55]"
             >
@@ -153,6 +167,7 @@ export default function Home() {
                   My Profile
                 </Link>
                 <button
+                  type="button"
                   onClick={handleLogout}
                   disabled={loggingOut}
                   className="rounded-xl bg-[#C49A45] px-3 py-2 text-xs font-bold text-black transition hover:bg-[#E0BD68] disabled:opacity-50 sm:px-4 sm:text-sm"
@@ -172,11 +187,14 @@ export default function Home() {
         </div>
       </header>
 
-      <section id="dashboard" className="relative border-b border-[#C49A45]/15">
+      <section
+        id="dashboard"
+        className="relative border-b border-[#C49A45]/15"
+      >
         <div className="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-[#C49A45]/10 blur-[100px]" />
         <div className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-[#C49A45]/5 blur-[100px]" />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 md:grid-cols-2 md:py-28">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-16 md:grid-cols-2 md:py-28">
           <div>
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#C49A45]/30 bg-[#C49A45]/10 px-4 py-2 text-xs font-semibold tracking-widest text-[#D6AD55]">
               <span className="h-2 w-2 rounded-full bg-[#D6AD55]" />
@@ -193,8 +211,8 @@ export default function Home() {
             </p>
 
             <p className="mt-3 max-w-xl leading-7 text-gray-400">
-              Your space to meet people, enjoy entertainment, build
-              communities and discover new experiences.
+              One platform for meeting people, enjoying entertainment,
+              building communities and discovering new experiences.
             </p>
 
             <div className="mt-9 flex flex-wrap gap-4">
@@ -205,7 +223,7 @@ export default function Home() {
                 Explore Services ↗
               </a>
 
-              {!user && (
+              {!user && !loading && (
                 <Link
                   href="/auth"
                   className="rounded-xl border border-[#C49A45]/50 px-7 py-4 font-semibold text-[#D6AD55] transition hover:bg-[#C49A45]/10"
@@ -218,11 +236,17 @@ export default function Home() {
             {user && (
               <div className="mt-8 rounded-2xl border border-[#C49A45]/25 bg-[#111111] p-4">
                 <p className="text-xs font-semibold uppercase tracking-widest text-[#D6AD55]">
-                  Signed in as
+                  Welcome Back
                 </p>
                 <p className="mt-2 break-all text-sm text-gray-300">
                   {user.email}
                 </p>
+                <Link
+                  href="/account"
+                  className="mt-3 inline-block text-sm font-semibold text-[#D6AD55] hover:underline"
+                >
+                  Manage your profile →
+                </Link>
               </div>
             )}
           </div>
@@ -268,8 +292,8 @@ export default function Home() {
             <span className="block text-[#D6AD55]">One Platform.</span>
           </h2>
           <p className="mx-auto mt-5 max-w-2xl leading-7 text-gray-400">
-            Explore the services being developed as part of the VIVAHUB
-            platform.
+            Discover the services planned for the VIVAHUB community.
+            Features will become available as they are built and tested.
           </p>
         </div>
 
@@ -301,6 +325,7 @@ export default function Home() {
         </div>
 
         <button
+          type="button"
           onClick={() => setShowAgeInfo(true)}
           className="mt-8 flex w-full items-center justify-between gap-5 rounded-2xl border border-[#C49A45]/30 bg-gradient-to-r from-[#17130D] to-[#101010] p-6 text-left transition hover:border-[#D6AD55]/70"
         >
@@ -312,15 +337,18 @@ export default function Home() {
               Adults-Only Area
             </h3>
             <p className="mt-2 text-sm leading-6 text-gray-400">
-              Restricted to verified adults, subject to consent, moderation
-              and legal compliance.
+              Restricted to verified adults, with consent protections,
+              moderation and legal compliance.
             </p>
           </div>
           <span className="text-2xl text-[#D6AD55]">↗</span>
         </button>
       </section>
 
-      <section id="premium" className="border-y border-[#C49A45]/20 bg-[#0D0D0D]">
+      <section
+        id="premium"
+        className="border-y border-[#C49A45]/20 bg-[#0D0D0D]"
+      >
         <div className="mx-auto max-w-7xl px-5 py-20">
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-bold tracking-[0.3em] text-[#D6AD55]">
@@ -330,8 +358,8 @@ export default function Home() {
               VIVAHUB <span className="text-[#D6AD55]">PREMIUM</span>
             </h2>
             <p className="mt-5 leading-7 text-gray-400">
-              Discover membership options as VIVAHUB develops its premium
-              features.
+              Choose the membership that suits your experience.
+              Premium features and pricing will be announced when ready.
             </p>
           </div>
 
@@ -349,7 +377,7 @@ export default function Home() {
                 <li>✓ Member profile</li>
                 <li>✓ Access to available services</li>
               </ul>
-              {!user && (
+              {!user && !loading && (
                 <Link
                   href="/auth"
                   className="mt-8 block rounded-xl border border-[#C49A45]/40 px-5 py-3 text-center font-semibold text-[#D6AD55] transition hover:bg-[#C49A45]/10"
@@ -367,7 +395,7 @@ export default function Home() {
                 Premium
               </h3>
               <p className="mt-3 text-sm text-gray-400">
-                Additional membership features are being planned.
+                Additional membership features are being developed.
               </p>
               <ul className="mt-7 space-y-3 text-sm text-gray-300">
                 <li>✦ Enhanced discovery features</li>
@@ -393,7 +421,7 @@ export default function Home() {
 
           <p className="max-w-xl text-sm leading-6 text-gray-500">
             © 2026 VIVAHUB. All rights reserved. All services must respect
-            the law, privacy and users' rights.
+            the law, privacy and users&apos; rights.
           </p>
 
           <div className="flex flex-wrap gap-5 text-sm text-gray-400">
@@ -446,6 +474,7 @@ export default function Home() {
             </div>
 
             <button
+              type="button"
               onClick={() => setShowAgeInfo(false)}
               className="mt-7 w-full rounded-xl bg-gradient-to-r from-[#B88A35] to-[#E0BD68] px-5 py-3 font-bold text-black transition hover:brightness-110"
             >
@@ -456,4 +485,5 @@ export default function Home() {
       )}
     </main>
   );
-              }
+            }
+                  

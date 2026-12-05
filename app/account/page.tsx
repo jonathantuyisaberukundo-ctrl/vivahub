@@ -1,7 +1,5 @@
-
-"use client";
-
-import { useEffect, useState, FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
@@ -12,8 +10,7 @@ type Profile = {
   bio: string;
   avatar_url: string;
   country: string;
-};
-
+}; 
 export default function AccountPage() {
   const [profile, setProfile] = useState<Profile>({
     id: "",
@@ -178,14 +175,16 @@ export default function AccountPage() {
 
         <section className="rounded-2xl border border-[#D4AF37]/40 bg-[#111111] p-6 shadow-2xl sm:p-8">
           <div className="mb-8 text-center">
-            <div className="mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-[#D4AF37] bg-[#222222]">
-              {profile.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt="Profile"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
+            <div className="relative mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-[#D4AF37] bg-[#222222]">
+  src={profile.avatar_url}
+  alt="Profile"
+  fill
+  unoptimized
+  className="object-cover"
+/>
+              
+        
+          :    (  
                 <span className="text-3xl font-bold text-[#D4AF37]">
                   {profile.display_name.charAt(0).toUpperCase() || "V"}
                 </span>
@@ -310,7 +309,10 @@ export default function AccountPage() {
             >
               {saving ? "Saving..." : "Save Changes"}
             </button>
-          </form>
+          </form>import { useEffect, useState, type FormEvent } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { supabase } from "@/lib/supabase";
         </section>
 
         <footer className="mt-8 text-center text-sm text-gray-500">

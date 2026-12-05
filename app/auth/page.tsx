@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useEffect, useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -13,12 +13,60 @@ export default function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [waitingConfirmation, setWaitingConfirmation] = useState(false);
+
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
+  // Kwakira umuntu uvuye kuri email confirmation link
+  useEffect(() => {
+    let active = true;
+
+    async function checkConfirmation() {
+      const { data, error } = await supabase.auth.getSession();
+
+      if (!active) return;
+
+      if (error) {
+        setError(error.message);
+        return;
+      }
+
+      if (data.session) {
+        setMessage("Email yawe yemejwe neza! Murakaza neza muri VIVAHUB.");
+
+        router.replace("/");
+      }
+    }
+
+    checkConfirmation();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
+
+      if (event === "SIGNED_IN" && session) {
+        setMessage("Winjiye muri VIVAHUB neza!");
+        router.replace("/");
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [router]);
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
     setMessage("");
     setError("");
 
@@ -30,12 +78,14 @@ export default function AuthPage() {
     setLoading(true);
 
     try {
+      const redirectUrl = `${window.location.origin}/auth`;
+
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth`,
+            emailRedirectTo: redirectUrl,
           },
         });
 
@@ -43,10 +93,11 @@ export default function AuthPage() {
 
         if (data.session) {
           setMessage("Konti yawe yakozwe neza!");
-          router.push("/");
+          router.replace("/");
         } else {
+          setWaitingConfirmation(true);
           setMessage(
-            "Konti yakozwe. Reba email yawe kugira ngo wemeze konti yawe."
+            "Twohereje link yo kwemeza konti kuri email yawe. Yifungure kugira ngo urangize kwiyandikisha."
           );
         }
       } else {
@@ -58,7 +109,7 @@ export default function AuthPage() {
         if (error) throw error;
 
         setMessage("Winjiye muri VIVAHUB neza!");
-        router.push("/");
+        router.replace("/");
       }
     } catch (err) {
       setError(
@@ -68,6 +119,40 @@ export default function AuthPage() {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function resendConfirmation() {
+    setError("");
+    setMessage("");
+
+    if (!email) {
+      setError("Banza wandike email yawe.");
+      return;
+    }
+
+    setResending(true);
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email,
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth`,
+        },
+      });
+
+      if (error) throw error;
+
+      setMessage("Twohereje indi link kuri email yawe. Reba inbox.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Ntibyashobotse kohereza link. Ongera ugerageze."
+      );
+    } finally {
+      setResending(false);
     }
   }
 
@@ -153,18 +238,29 @@ export default function AuthPage() {
             Ijambo ry&apos;ibanga
           </label>
 
-          <input
-            type="password"
-            required
-            minLength={6}
-            autoComplete={
-              mode === "signup" ? "new-password" : "current-password"
-            }
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Nibura inyuguti 6"
-            style={inputStyle}
-          />
+          <div style={passwordWrapper}>
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              autoComplete={
+                mode === "signup" ? "new-password" : "current-password"
+              }
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Nibura inyuguti 6"
+              style={passwordInput}
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              style={eyeButton}
+              aria-label={showPassword ? "Hisha password" : "Erekana password"}
+            >
+              {showPassword ? "🙈" : "👁️"}
+            </button>
+          </div>
 
           {mode === "signup" && (
             <>
@@ -172,16 +268,33 @@ export default function AuthPage() {
                 Emeza ijambo ry&apos;ibanga
               </label>
 
-              <input
-                type="password"
-                required
-                minLength={6}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Ongera wandike ijambo ry'ibanga"
-                style={inputStyle}
-              />
+              <div style={passwordWrapper}>
+                <input
+                  type={showConfirmPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Ongera wandike ijambo ry'ibanga"
+                  style={passwordInput}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowConfirmPassword(!showConfirmPassword)
+                  }
+                  style={eyeButton}
+                  aria-label={
+                    showConfirmPassword
+                      ? "Hisha password"
+                      : "Erekana password"
+                  }
+                >
+                  {showConfirmPassword ? "🙈" : "👁️"}
+                </button>
+              </div>
             </>
           )}
 
@@ -206,6 +319,17 @@ export default function AuthPage() {
           </button>
         </form>
 
+        {waitingConfirmation && mode === "signup" && (
+          <button
+            type="button"
+            onClick={resendConfirmation}
+            disabled={resending}
+            style={resendButton}
+          >
+            {resending ? "Tegereza..." : "Ongera wohereze email"}
+          </button>
+        )}
+
         <p
           style={{
             textAlign: "center",
@@ -223,6 +347,7 @@ export default function AuthPage() {
               setMode(mode === "signup" ? "login" : "signup");
               setError("");
               setMessage("");
+              setWaitingConfirmation(false);
             }}
             style={{
               background: "none",
@@ -252,6 +377,30 @@ const inputStyle = {
   boxSizing: "border-box" as const,
 };
 
+const passwordWrapper = {
+  position: "relative" as const,
+  width: "100%",
+  marginBottom: "18px",
+};
+
+const passwordInput = {
+  ...inputStyle,
+  marginBottom: "0",
+  paddingRight: "52px",
+};
+
+const eyeButton = {
+  position: "absolute" as const,
+  right: "12px",
+  top: "50%",
+  transform: "translateY(-50%)",
+  background: "none",
+  border: "none",
+  color: "#e5bd69",
+  cursor: "pointer",
+  fontSize: "19px",
+};
+
 const buttonStyle = {
   width: "100%",
   padding: "15px",
@@ -263,4 +412,16 @@ const buttonStyle = {
   fontWeight: "bold" as const,
   cursor: "pointer",
 };
-        
+
+const resendButton = {
+  width: "100%",
+  marginTop: "12px",
+  padding: "12px",
+  borderRadius: "9px",
+  border: "1px solid #a98235",
+  background: "transparent",
+  color: "#e5bd69",
+  fontSize: "14px",
+  cursor: "pointer",
+};
+          

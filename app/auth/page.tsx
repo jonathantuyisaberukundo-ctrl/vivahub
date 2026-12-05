@@ -1,427 +1,222 @@
 
 "use client";
 
-import { useEffect, useState, FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
 export default function AuthPage() {
-  const router = useRouter();
-
-  const [mode, setMode] = useState<"signup" | "login">("signup");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
+  const [isLogin, setIsLogin] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [waitingConfirmation, setWaitingConfirmation] = useState(false);
-
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
 
-  // Kwakira umuntu uvuye kuri email confirmation link
   useEffect(() => {
-    let active = true;
+    const checkSession = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) window.location.href = "/";
+    };
 
-    async function checkConfirmation() {
-      const { data, error } = await supabase.auth.getSession();
+    checkSession();
 
-      if (!active) return;
-
-      if (error) {
-        setError(error.message);
-        return;
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        if (session) window.location.href = "/";
       }
+    );
 
-      if (data.session) {
-        setMessage("Email yawe yemejwe neza! Murakaza neza muri VIVAHUB.");
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
-        router.replace("/");
-      }
-    }
+  async function handleGoogleLogin() {
+    setLoading(true);
+    setMessage("");
 
-    checkConfirmation();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!active) return;
-
-      if (event === "SIGNED_IN" && session) {
-        setMessage("Winjiye muri VIVAHUB neza!");
-        router.replace("/");
-      }
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth`,
+      },
     });
 
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, [router]);
-
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-
-    setMessage("");
-    setError("");
-
-    if (mode === "signup" && password !== confirmPassword) {
-      setError("Amagambo y'ibanga ntabwo ahura.");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const redirectUrl = `${window.location.origin}/auth`;
-
-      if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: redirectUrl,
-          },
-        });
-
-        if (error) throw error;
-
-        if (data.session) {
-          setMessage("Konti yawe yakozwe neza!");
-          router.replace("/");
-        } else {
-          setWaitingConfirmation(true);
-          setMessage(
-            "Twohereje link yo kwemeza konti kuri email yawe. Yifungure kugira ngo urangize kwiyandikisha."
-          );
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-        if (error) throw error;
-
-        setMessage("Winjiye muri VIVAHUB neza!");
-        router.replace("/");
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Habaye ikibazo. Ongera ugerageze."
-      );
-    } finally {
+    if (error) {
+      setMessage(error.message);
       setLoading(false);
     }
   }
 
-  async function resendConfirmation() {
-    setError("");
+  async function handleEmailAuth(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
     setMessage("");
 
-    if (!email) {
-      setError("Banza wandike email yawe.");
+    if (!isLogin && password !== confirmPassword) {
+      setMessage("Amagambo banga ntiyahuye.");
+      setLoading(false);
       return;
     }
 
-    setResending(true);
-
-    try {
-      const { error } = await supabase.auth.resend({
-        type: "signup",
+    if (isLogin) {
+      const { error } = await supabase.auth.signInWithPassword({
         email,
+        password,
+      });
+
+      if (error) setMessage(error.message);
+      else window.location.href = "/";
+    } else {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
         options: {
           emailRedirectTo: `${window.location.origin}/auth`,
         },
       });
 
-      if (error) throw error;
-
-      setMessage("Twohereje indi link kuri email yawe. Reba inbox.");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Ntibyashobotse kohereza link. Ongera ugerageze."
-      );
-    } finally {
-      setResending(false);
+      if (error) {
+        setMessage(error.message);
+      } else if (data.session) {
+        window.location.href = "/";
+      } else {
+        setMessage(
+          "Reba muri email yawe ukande kuri link yo kwemeza konti ya VIVAHUB."
+        );
+      }
     }
+
+    setLoading(false);
   }
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "#090909",
-        color: "#fff",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        padding: "24px",
-        fontFamily: "Arial, sans-serif",
-      }}
-    >
-      <section
-        style={{
-          width: "100%",
-          maxWidth: "430px",
-          background: "#151515",
-          border: "1px solid #a98235",
-          borderRadius: "18px",
-          padding: "30px 24px",
-          boxShadow: "0 10px 45px #000",
-        }}
-      >
-        <Link
-          href="/"
-          style={{
-            color: "#d9ad55",
-            textDecoration: "none",
-            fontWeight: "bold",
-          }}
-        >
-          ← VIVAHUB
+    <main className="min-h-screen bg-[#080808] text-white flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md rounded-3xl border border-yellow-600/30 bg-[#111] p-7 shadow-2xl">
+        <Link href="/" className="block text-center text-3xl font-black tracking-widest text-yellow-400">
+          VIVAHUB
         </Link>
 
-        <h1
-          style={{
-            textAlign: "center",
-            fontSize: "32px",
-            marginTop: "25px",
-            color: "#e5bd69",
-          }}
-        >
-          VIVA<span style={{ color: "#fff" }}>HUB</span>
+        <h1 className="mt-6 text-center text-2xl font-bold">
+          {isLogin ? "Injira muri konti yawe" : "Fungura konti"}
         </h1>
 
-        <h2 style={{ textAlign: "center", marginBottom: "8px" }}>
-          {mode === "signup" ? "Fungura konti" : "Injira muri konti"}
-        </h2>
-
-        <p
-          style={{
-            textAlign: "center",
-            color: "#aaa",
-            fontSize: "14px",
-            marginBottom: "25px",
-          }}
-        >
-          {mode === "signup"
-            ? "Iyandikishe muri VIVAHUB utangire urugendo rushya."
-            : "Ongera winjire muri konti yawe ya VIVAHUB."}
+        <p className="mt-2 text-center text-sm text-gray-400">
+          {isLogin
+            ? "Ongera winjire muri VIVAHUB."
+            : "Iyandikishe muri VIVAHUB."}
         </p>
 
-        <form onSubmit={handleSubmit}>
-          <label style={{ display: "block", marginBottom: "8px" }}>
-            Email
-          </label>
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          className="mt-7 flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-semibold text-black hover:bg-gray-200 disabled:opacity-50"
+        >
+          <span className="text-xl font-bold">G</span>
+          Komeza na Google
+        </button>
 
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Andika email yawe"
-            style={inputStyle}
-          />
+        <div className="my-6 flex items-center gap-3 text-xs text-gray-500">
+          <div className="h-px flex-1 bg-gray-700" />
+          CYANGWA KOMEZA NA EMAIL
+          <div className="h-px flex-1 bg-gray-700" />
+        </div>
 
-          <label style={{ display: "block", marginBottom: "8px" }}>
-            Ijambo ry&apos;ibanga
-          </label>
-
-          <div style={passwordWrapper}>
+        <form onSubmit={handleEmailAuth} className="space-y-4">
+          <div>
+            <label className="mb-2 block text-sm text-gray-300">Email</label>
             <input
-              type={showPassword ? "text" : "password"}
+              type="email"
               required
-              minLength={6}
-              autoComplete={
-                mode === "signup" ? "new-password" : "current-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Nibura inyuguti 6"
-              style={passwordInput}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="Andika email yawe"
+              className="w-full rounded-xl border border-gray-700 bg-black px-4 py-3 text-white outline-none focus:border-yellow-500"
             />
-
-            <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
-              style={eyeButton}
-              aria-label={showPassword ? "Hisha password" : "Erekana password"}
-            >
-              {showPassword ? "🙈" : "👁️"}
-            </button>
           </div>
 
-          {mode === "signup" && (
-            <>
-              <label style={{ display: "block", marginBottom: "8px" }}>
-                Emeza ijambo ry&apos;ibanga
+          <div>
+            <label className="mb-2 block text-sm text-gray-300">
+              Ijambo banga
+            </label>
+            <div className="flex rounded-xl border border-gray-700 bg-black focus-within:border-yellow-500">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Andika ijambo banga"
+                className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 text-white outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="px-4 text-yellow-400"
+              >
+                {showPassword ? "Hisha" : "Reba"}
+              </button>
+            </div>
+          </div>
+
+          {!isLogin && (
+            <div>
+              <label className="mb-2 block text-sm text-gray-300">
+                Emeza ijambo banga
               </label>
-
-              <div style={passwordWrapper}>
-                <input
-                  type={showConfirmPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Ongera wandike ijambo ry'ibanga"
-                  style={passwordInput}
-                />
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setShowConfirmPassword(!showConfirmPassword)
-                  }
-                  style={eyeButton}
-                  aria-label={
-                    showConfirmPassword
-                      ? "Hisha password"
-                      : "Erekana password"
-                  }
-                >
-                  {showConfirmPassword ? "🙈" : "👁️"}
-                </button>
-              </div>
-            </>
-          )}
-
-          {error && (
-            <p style={{ color: "#ff7777", fontSize: "14px" }}>
-              {error}
-            </p>
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Ongera wandike ijambo banga"
+                className="w-full rounded-xl border border-gray-700 bg-black px-4 py-3 text-white outline-none focus:border-yellow-500"
+              />
+            </div>
           )}
 
           {message && (
-            <p style={{ color: "#72d69b", fontSize: "14px" }}>
+            <p className="rounded-lg border border-yellow-600/30 bg-yellow-500/10 p-3 text-sm text-yellow-300">
               {message}
             </p>
           )}
 
-          <button type="submit" disabled={loading} style={buttonStyle}>
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-xl bg-yellow-400 px-4 py-3 font-bold text-black hover:bg-yellow-300 disabled:opacity-50"
+          >
             {loading
               ? "Tegereza..."
-              : mode === "signup"
-                ? "Fungura konti"
-                : "Injira"}
+              : isLogin
+              ? "Injira"
+              : "Fungura konti"}
           </button>
         </form>
 
-        {waitingConfirmation && mode === "signup" && (
-          <button
-            type="button"
-            onClick={resendConfirmation}
-            disabled={resending}
-            style={resendButton}
-          >
-            {resending ? "Tegereza..." : "Ongera wohereze email"}
-          </button>
-        )}
-
-        <p
-          style={{
-            textAlign: "center",
-            color: "#bbb",
-            fontSize: "14px",
-            marginTop: "22px",
-          }}
-        >
-          {mode === "signup"
-            ? "Usanzwe ufite konti?"
-            : "Ntabwo urafungura konti?"}{" "}
+        <p className="mt-6 text-center text-sm text-gray-400">
+          {isLogin ? "Nta konti uragira?" : "Usanzwe ufite konti?"}{" "}
           <button
             type="button"
             onClick={() => {
-              setMode(mode === "signup" ? "login" : "signup");
-              setError("");
+              setIsLogin(!isLogin);
               setMessage("");
-              setWaitingConfirmation(false);
             }}
-            style={{
-              background: "none",
-              border: "none",
-              color: "#e5bd69",
-              cursor: "pointer",
-              fontWeight: "bold",
-            }}
+            className="font-bold text-yellow-400"
           >
-            {mode === "signup" ? "Injira hano" : "Iyandikishe"}
+            {isLogin ? "Iyandikishe" : "Injira hano"}
           </button>
         </p>
-      </section>
+
+        <Link
+          href="/"
+          className="mt-6 block text-center text-sm text-gray-500 hover:text-yellow-400"
+        >
+          ← Subira kuri VIVAHUB
+        </Link>
+      </div>
     </main>
   );
-}
-
-const inputStyle = {
-  width: "100%",
-  padding: "14px",
-  marginBottom: "18px",
-  borderRadius: "9px",
-  border: "1px solid #555",
-  background: "#222",
-  color: "#fff",
-  fontSize: "16px",
-  boxSizing: "border-box" as const,
-};
-
-const passwordWrapper = {
-  position: "relative" as const,
-  width: "100%",
-  marginBottom: "18px",
-};
-
-const passwordInput = {
-  ...inputStyle,
-  marginBottom: "0",
-  paddingRight: "52px",
-};
-
-const eyeButton = {
-  position: "absolute" as const,
-  right: "12px",
-  top: "50%",
-  transform: "translateY(-50%)",
-  background: "none",
-  border: "none",
-  color: "#e5bd69",
-  cursor: "pointer",
-  fontSize: "19px",
-};
-
-const buttonStyle = {
-  width: "100%",
-  padding: "15px",
-  borderRadius: "9px",
-  border: "none",
-  background: "linear-gradient(135deg, #f0cf83, #a87928)",
-  color: "#111",
-  fontSize: "16px",
-  fontWeight: "bold" as const,
-  cursor: "pointer",
-};
-
-const resendButton = {
-  width: "100%",
-  marginTop: "12px",
-  padding: "12px",
-  borderRadius: "9px",
-  border: "1px solid #a98235",
-  background: "transparent",
-  color: "#e5bd69",
-  fontSize: "14px",
-  cursor: "pointer",
-};
-          
+            }

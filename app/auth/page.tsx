@@ -1,240 +1,376 @@
 
 "use client";
 
-import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
 type AuthMode = "login" | "signup" | "forgot" | "reset";
 
+const gold = "#D6AD55";
+
 export default function AuthPage() {
   const router = useRouter();
-
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [mode, setMode] = useState<AuthMode>("login");
-  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [errorMessage, setErrorMessage] = useState(false);
 
-  function showMessage(
-    text: string,
-    type: "success" | "error" = "success"
-  ) {
-    setMessage(text);
-    setMessageType(type);
+  function notify(value: string, isError = false) {
+    setMessage(value);
+    setErrorMessage(isError);
   }
 
-  function goToDashboard() {
-    router.replace("/");
-    router.refresh();
+  useEffect(() => {
+    let active = true;
+
+    async function checkSession() {
+      const { data } = await supabase.auth.getSession();
+
+      if (!active) return;
+
+      if (data.session) {
+        router.replace("/");
+        return;
+      }
+
+      setChecking(false);
+    }
+
+    checkSession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (!active) return;
+
+        if (event === "PASSWORD_RECOVERY") {
+          setMode("reset");
+          setMessage("");
+          setChecking(false);
+          return;
+        }
+
+        if (
+          session &&
+          (event === "SIGNED_IN" || event === "INITIAL_SESSION")
+        ) {
+          router.replace("/");
+        }
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [router]);
+
+  function changeMode(next: AuthMode) {
+    setMode(next);
+    setPassword("");
+    setConfirmPassword("");
+    notify("");
   }
 
   async function handleGoogleLogin() {
-    setSubmitting(true);
-    setMessage("");
+    setLoading(true);
+    notify("");
 
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/`
-      }
+        redirectTo: `${window.location.origin}/`,
+      },
     });
 
     if (error) {
-      showMessage(error.message, "error");
-      setSubmitting(false);
+      notify(error.message, true);
+      setLoading(false);
     }
   }
 
-  async function handleEmailAuth(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
-    setMessage("");
+    setLoading(true);
+    notify("");
 
     if (
       (mode === "signup" || mode === "reset") &&
       password !== confirmPassword
     ) {
-      showMessage("Passwords do not match.", "error");
-      setSubmitting(false);
+      notify("Passwords do not match.", true);
+      setLoading(false);
       return;
     }
 
-    try {
-      if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password
-        });
+    if (mode === "login") {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-        if (error) {
-          showMessage(error.message, "error");
-          setSubmitting(false);
-          return;
-        }
-
-        goToDashboard();
-        return;
+      if (error) {
+        notify(error.message, true);
+        setLoading(false);
+      } else {
+        router.replace("/");
+        router.refresh();
       }
-
-      if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/`
-          }
-        });
-
-        if (error) {
-          showMessage(error.message, "error");
-        } else if (data.session) {
-          goToDashboard();
-          return;
-        } else {
-          showMessage(
-            "Your account has been created. Check your email and click the confirmation link to activate your account."
-          );
-        }
-      }
-
-      if (mode === "forgot") {
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/auth`
-        });
-
-        if (error) {
-          showMessage(error.message, "error");
-        } else {
-          showMessage(
-            "Password reset instructions have been sent to your email."
-          );
-        }
-      }
-
-      if (mode === "reset") {
-        const { error } = await supabase.auth.updateUser({
-          password
-        });
-
-        if (error) {
-          showMessage(error.message, "error");
-        } else {
-          showMessage("Your password has been updated successfully.");
-          setPassword("");
-          setConfirmPassword("");
-          setMode("login");
-        }
-      }
-    } catch {
-      showMessage("Something went wrong. Please try again.", "error");
+      return;
     }
 
-    setSubmitting(false);
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          emailRedirectTo: `${window.location.origin}/`,
+        },
+      });
+
+      if (error) {
+        notify(error.message, true);
+      } else if (data.session) {
+        router.replace("/");
+        router.refresh();
+      } else {
+        notify("Check your email to confirm your account.");
+      }
+    }
+
+    if (mode === "forgot") {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/auth`,
+      });
+
+      if (error) {
+        notify(error.message, true);
+      } else {
+        notify("Password reset instructions have been sent to your email.");
+      }
+    }
+
+    if (mode === "reset") {
+      const { error } = await supabase.auth.updateUser({ password });
+
+      if (error) {
+        notify(error.message, true);
+      } else {
+        notify("Your password has been updated successfully.");
+        setMode("login");
+        setPassword("");
+        setConfirmPassword("");
+      }
+    }
+
+    setLoading(false);
   }
 
-  function changeMode(nextMode: AuthMode) {
-    setMode(nextMode);
-    setMessage("");
-    setPassword("");
-    setConfirmPassword("");
+  const page: React.CSSProperties = {
+    minHeight: "100vh",
+    width: "100%",
+    background: "#080808",
+    color: "#FFFFFF",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "35px 18px",
+    boxSizing: "border-box",
+    fontFamily: "Arial, sans-serif",
+  };
+
+  const field: React.CSSProperties = {
+    width: "100%",
+    boxSizing: "border-box",
+    background: "#080808",
+    border: "1px solid #51452F",
+    borderRadius: "9px",
+    padding: "14px",
+    color: "#FFFFFF",
+    fontSize: "15px",
+    outline: "none",
+  };
+
+  const label: React.CSSProperties = {
+    display: "block",
+    color: "#D6D0C5",
+    fontSize: "13px",
+    marginBottom: "9px",
+    fontWeight: 600,
+  };
+
+  const goldButton: React.CSSProperties = {
+    width: "100%",
+    padding: "15px",
+    border: "none",
+    borderRadius: "9px",
+    background: "linear-gradient(90deg, #B88A35, #E0BD68)",
+    color: "#080808",
+    fontSize: "15px",
+    fontWeight: 900,
+    cursor: "pointer",
+  };
+
+  if (checking) {
+    return (
+      <main style={page}>
+        <p style={{ color: gold }}>Loading VIVAHUB...</p>
+      </main>
+    );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#080808] px-4 py-10 text-white">
-      <div className="w-full max-w-md rounded-3xl border border-[#C49A45]/40 bg-[#111111] p-6 shadow-2xl shadow-black sm:p-8">
+    <main style={page}>
+      <section
+        style={{
+          width: "100%",
+          maxWidth: "440px",
+          background: "#111111",
+          border: "1px solid #594728",
+          borderRadius: "18px",
+          padding: "32px 25px",
+          boxSizing: "border-box",
+          boxShadow: "0 20px 60px rgba(0,0,0,0.55)",
+        }}
+      >
         <Link
           href="/"
-          className="block text-center text-3xl font-black tracking-[0.2em] text-[#D6AD55]"
+          style={{
+            display: "block",
+            textAlign: "center",
+            color: gold,
+            fontSize: "30px",
+            fontWeight: 900,
+            letterSpacing: "4px",
+            textDecoration: "none",
+          }}
         >
-          VIVAHUB<span className="text-white">.</span>
+          VIVAHUB
         </Link>
 
-        <div className="mt-6 text-center">
-          <h1 className="text-2xl font-bold text-white">
-            {mode === "login"
-              ? "Welcome Back"
-              : mode === "signup"
-              ? "Create Your Account"
-              : mode === "forgot"
-              ? "Reset Your Password"
-              : "Choose a New Password"}
-          </h1>
+        <h1
+          style={{
+            textAlign: "center",
+            fontSize: "25px",
+            margin: "27px 0 9px",
+            color: "#FFFFFF",
+          }}
+        >
+          {mode === "login"
+            ? "Welcome Back"
+            : mode === "signup"
+            ? "Create Your Account"
+            : mode === "forgot"
+            ? "Forgot Password?"
+            : "Choose a New Password"}
+        </h1>
 
-          <p className="mt-2 text-sm text-gray-400">
-            {mode === "login"
-              ? "Log in to continue to VIVAHUB."
-              : mode === "signup"
-              ? "Join the VIVAHUB community today."
-              : mode === "forgot"
-              ? "Enter your email to receive a password reset link."
-              : "Enter and confirm your new password."}
-          </p>
-        </div>
+        <p
+          style={{
+            textAlign: "center",
+            color: "#AAA49A",
+            fontSize: "13px",
+            lineHeight: 1.7,
+            marginBottom: "25px",
+          }}
+        >
+          {mode === "login"
+            ? "Log in to continue to VIVAHUB."
+            : mode === "signup"
+            ? "Join the VIVAHUB community today."
+            : mode === "forgot"
+            ? "Enter your email to receive a password reset link."
+            : "Enter and confirm your new password."}
+        </p>
 
-        {mode !== "forgot" && mode !== "reset" && (
+        {(mode === "login" || mode === "signup") && (
           <>
             <button
               type="button"
               onClick={handleGoogleLogin}
-              disabled={submitting}
-              className="mt-7 flex w-full items-center justify-center gap-3 rounded-xl border border-[#C49A45]/40 bg-[#1A1A1A] px-4 py-3 font-semibold text-white transition hover:bg-[#252525] disabled:opacity-50"
+              disabled={loading}
+              style={{
+                width: "100%",
+                padding: "14px",
+                background: "#191919",
+                border: "1px solid #594728",
+                borderRadius: "9px",
+                color: "#FFFFFF",
+                fontSize: "14px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
             >
-              <span className="text-xl font-bold">G</span>
+              <span style={{ color: gold, marginRight: "10px" }}>G</span>
               Continue with Google
             </button>
 
-            <div className="my-6 flex items-center gap-3 text-xs text-gray-500">
-              <div className="h-px flex-1 bg-gray-700" />
+            <div
+              style={{
+                textAlign: "center",
+                color: "#77716A",
+                fontSize: "11px",
+                margin: "22px 0",
+                letterSpacing: "1px",
+              }}
+            >
               OR CONTINUE WITH EMAIL
-              <div className="h-px flex-1 bg-gray-700" />
             </div>
           </>
         )}
 
-        <form onSubmit={handleEmailAuth} className="space-y-4">
+        <form onSubmit={handleSubmit}>
           {mode !== "reset" && (
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Email Address
-              </label>
-
+            <div style={{ marginBottom: "19px" }}>
+              <label style={label}>Email Address</label>
               <input
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
                 placeholder="Enter your email"
-                className="w-full rounded-xl border border-gray-700 bg-[#080808] px-4 py-3 text-white outline-none transition placeholder:text-gray-600 focus:border-[#D6AD55]"
+                style={field}
               />
             </div>
           )}
 
           {mode !== "forgot" && (
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
+            <div style={{ marginBottom: "19px" }}>
+              <label style={label}>
                 {mode === "reset" ? "New Password" : "Password"}
               </label>
 
-              <div className="flex rounded-xl border border-gray-700 bg-[#080808] transition focus-within:border-[#D6AD55]">
+              <div style={{ display: "flex", gap: "8px" }}>
                 <input
                   type={showPassword ? "text" : "password"}
                   required
                   minLength={6}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder="Enter your password"
-                  className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 text-white outline-none placeholder:text-gray-600"
+                  style={field}
                 />
-
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="px-4 text-sm text-[#D6AD55]"
+                  style={{
+                    background: "#292215",
+                    border: "1px solid #594728",
+                    borderRadius: "9px",
+                    color: gold,
+                    padding: "0 12px",
+                    cursor: "pointer",
+                  }}
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -243,11 +379,8 @@ export default function AuthPage() {
           )}
 
           {(mode === "signup" || mode === "reset") && (
-            <div>
-              <label className="mb-2 block text-sm text-gray-300">
-                Confirm Password
-              </label>
-
+            <div style={{ marginBottom: "19px" }}>
+              <label style={label}>Confirm Password</label>
               <input
                 type={showPassword ? "text" : "password"}
                 required
@@ -255,17 +388,23 @@ export default function AuthPage() {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 placeholder="Confirm your password"
-                className="w-full rounded-xl border border-gray-700 bg-[#080808] px-4 py-3 text-white outline-none transition placeholder:text-gray-600 focus:border-[#D6AD55]"
+                style={field}
               />
             </div>
           )}
 
           {mode === "login" && (
-            <div className="text-right">
+            <div style={{ textAlign: "right", marginBottom: "20px" }}>
               <button
                 type="button"
                 onClick={() => changeMode("forgot")}
-                className="text-sm text-[#D6AD55] transition hover:text-yellow-300"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: gold,
+                  cursor: "pointer",
+                  fontSize: "13px",
+                }}
               >
                 Forgot Password?
               </button>
@@ -275,22 +414,22 @@ export default function AuthPage() {
           {message && (
             <p
               role="status"
-              className={`rounded-xl border p-3 text-sm ${
-                messageType === "error"
-                  ? "border-red-500/30 bg-red-500/10 text-red-300"
-                  : "border-[#C49A45]/30 bg-[#C49A45]/10 text-[#E4C77D]"
-              }`}
+              style={{
+                padding: "12px",
+                borderRadius: "8px",
+                background: errorMessage ? "#351717" : "#292215",
+                color: errorMessage ? "#FFAAAA" : "#E8CD8C",
+                border: `1px solid ${errorMessage ? "#713333" : "#594728"}`,
+                fontSize: "13px",
+                lineHeight: 1.6,
+              }}
             >
               {message}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-xl bg-gradient-to-r from-[#B88A35] to-[#E0BD68] px-4 py-3 font-bold text-black transition hover:brightness-110 disabled:opacity-50"
-          >
-            {submitting
+          <button type="submit" disabled={loading} style={goldButton}>
+            {loading
               ? "Please wait..."
               : mode === "login"
               ? "Log In"
@@ -302,68 +441,90 @@ export default function AuthPage() {
           </button>
         </form>
 
-        <div className="mt-6 text-center text-sm text-gray-400">
+        <div
+          style={{
+            textAlign: "center",
+            color: "#AAA49A",
+            fontSize: "13px",
+            marginTop: "24px",
+          }}
+        >
           {mode === "login" && (
             <>
               Don&apos;t have an account?{" "}
               <button
-                type="button"
                 onClick={() => changeMode("signup")}
-                className="font-bold text-[#D6AD55] hover:text-yellow-300"
+                style={{
+                  color: gold,
+                  background: "none",
+                  border: "none",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
               >
-                Create Account
+                Sign Up
               </button>
             </>
           )}
 
           {mode === "signup" && (
             <>
-              Already have an account?{" "}
+              Already registered?{" "}
               <button
-                type="button"
                 onClick={() => changeMode("login")}
-                className="font-bold text-[#D6AD55] hover:text-yellow-300"
+                style={{
+                  color: gold,
+                  background: "none",
+                  border: "none",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
               >
                 Log In
               </button>
             </>
           )}
 
-          {mode === "forgot" && (
+          {(mode === "forgot" || mode === "reset") && (
             <button
-              type="button"
               onClick={() => changeMode("login")}
-              className="font-bold text-[#D6AD55] hover:text-yellow-300"
-            >
-              Back to Log In
-            </button>
-          )}
-
-          {mode === "reset" && (
-            <button
-              type="button"
-              onClick={() => changeMode("login")}
-              className="font-bold text-[#D6AD55] hover:text-yellow-300"
+              style={{
+                color: gold,
+                background: "none",
+                border: "none",
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
             >
               Back to Log In
             </button>
           )}
         </div>
 
-        <div className="mt-8 border-t border-[#C49A45]/20 pt-5">
+        <div
+          style={{
+            borderTop: "1px solid #382F20",
+            marginTop: "27px",
+            paddingTop: "19px",
+            textAlign: "center",
+          }}
+        >
           <Link
             href="/"
-            className="block text-center text-sm text-gray-500 transition hover:text-[#D6AD55]"
+            style={{
+              color: gold,
+              textDecoration: "none",
+              fontSize: "13px",
+            }}
           >
-            Return to VIVAHUB Home
+            ← Return to VIVAHUB Home
           </Link>
-
-          <p className="mt-4 text-center text-xs text-gray-600">
+          <p style={{ color: "#716B61", fontSize: "11px", marginTop: "17px" }}>
             © 2026 VIVAHUB. All rights reserved.
           </p>
         </div>
-      </div>
+      </section>
     </main>
   );
-}
-  
+            }
+        

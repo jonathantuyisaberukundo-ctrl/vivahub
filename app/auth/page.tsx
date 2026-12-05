@@ -3,6 +3,7 @@
 
 import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
 export default function AuthPage() {
@@ -94,7 +95,7 @@ export default function AuthPage() {
           boxShadow: "0 10px 45px #000",
         }}
       >
-        <a
+        <Link
           href="/"
           style={{
             color: "#d9ad55",
@@ -103,7 +104,7 @@ export default function AuthPage() {
           }}
         >
           ← VIVAHUB
-        </a>
+        </Link>
 
         <h1
           style={{
@@ -149,7 +150,7 @@ export default function AuthPage() {
           />
 
           <label style={{ display: "block", marginBottom: "8px" }}>
-            Ijambo ry'ibanga
+            Ijambo ry&apos;ibanga
           </label>
 
           <input
@@ -168,7 +169,7 @@ export default function AuthPage() {
           {mode === "signup" && (
             <>
               <label style={{ display: "block", marginBottom: "8px" }}>
-                Emeza ijambo ry'ibanga
+                Emeza ijambo ry&apos;ibanga
               </label>
 
               <input
@@ -262,4 +263,4 @@ const buttonStyle = {
   fontWeight: "bold" as const,
   cursor: "pointer",
 };
-            
+        

@@ -1,3 +1,6 @@
+
+"use client";
+
 import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,17 +13,19 @@ type Profile = {
   bio: string;
   avatar_url: string;
   country: string;
-}; 
-export default function AccountPage() {
-  const [profile, setProfile] = useState<Profile>({
-    id: "",
-    username: "",
-    display_name: "",
-    bio: "",
-    avatar_url: "",
-    country: "Rwanda",
-  });
+};
 
+const initialProfile: Profile = {
+  id: "",
+  username: "",
+  display_name: "",
+  bio: "",
+  avatar_url: "",
+  country: "Rwanda",
+};
+
+export default function AccountPage() {
+  const [profile, setProfile] = useState<Profile>(initialProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -28,52 +33,53 @@ export default function AccountPage() {
 
   useEffect(() => {
     async function loadProfile() {
-      const { data: authData, error: authError } =
-        await supabase.auth.getUser();
+      try {
+        const { data: authData, error: authError } =
+          await supabase.auth.getUser();
 
-      if (authError || !authData.user) {
-        setMessage("Please log in to access your account.");
+        if (authError || !authData.user) {
+          setMessage("Please log in to access your account.");
+          setLoading(false);
+          return;
+        }
+
+        const user = authData.user;
+        setUserEmail(user.email || "");
+
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (error) {
+          setMessage(error.message);
+        } else if (data) {
+          setProfile({
+            id: user.id,
+            username: data.username || "",
+            display_name: data.display_name || "",
+            bio: data.bio || "",
+            avatar_url: data.avatar_url || "",
+            country: data.country || "Rwanda",
+          });
+        } else {
+          setProfile((current) => ({
+            ...current,
+            id: user.id,
+          }));
+        }
+      } catch {
+        setMessage("Unable to load your profile. Please try again.");
+      } finally {
         setLoading(false);
-        return;
       }
-
-      const user = authData.user;
-      setUserEmail(user.email || "");
-
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      if (error) {
-        setMessage(error.message);
-      } else if (data) {
-        setProfile({
-          id: user.id,
-          username: data.username || "",
-          display_name: data.display_name || "",
-          bio: data.bio || "",
-          avatar_url: data.avatar_url || "",
-          country: data.country || "Rwanda",
-        });
-      } else {
-        setProfile((current) => ({
-          ...current,
-          id: user.id,
-        }));
-      }
-
-      setLoading(false);
     }
 
     loadProfile();
   }, []);
 
-  function updateField(
-    field: keyof Profile,
-    value: string
-  ) {
+  function updateField(field: keyof Profile, value: string) {
     setProfile((current) => ({
       ...current,
       [field]: value,
@@ -96,40 +102,44 @@ export default function AccountPage() {
 
     setSaving(true);
 
-    const { data: authData } = await supabase.auth.getUser();
+    try {
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
 
-    if (!authData.user) {
-      setMessage("Your session has expired. Please log in again.");
+      if (authError || !authData.user) {
+        setMessage("Your session has expired. Please log in again.");
+        return;
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .upsert(
+          {
+            id: authData.user.id,
+            username: profile.username.trim().toLowerCase(),
+            display_name: profile.display_name.trim(),
+            bio: profile.bio.trim(),
+            avatar_url: profile.avatar_url.trim(),
+            country: profile.country.trim(),
+          },
+          { onConflict: "id" }
+        );
+
+      if (error) {
+        setMessage(error.message);
+      } else {
+        setMessage("Your profile has been saved successfully.");
+      }
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    } finally {
       setSaving(false);
-      return;
     }
-
-    const { error } = await supabase
-      .from("profiles")
-      .upsert(
-        {
-          id: authData.user.id,
-          username: profile.username.trim().toLowerCase(),
-          display_name: profile.display_name.trim(),
-          bio: profile.bio.trim(),
-          avatar_url: profile.avatar_url.trim(),
-          country: profile.country.trim(),
-        },
-        { onConflict: "id" }
-      );
-
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setMessage("Your profile has been saved successfully.");
-    }
-
-    setSaving(false);
   }
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#080808] text-white flex items-center justify-center">
+      <main className="flex min-h-screen items-center justify-center bg-[#080808] text-white">
         <p className="text-[#D4AF37]">Loading your profile...</p>
       </main>
     );
@@ -137,7 +147,7 @@ export default function AccountPage() {
 
   if (!profile.id) {
     return (
-      <main className="min-h-screen bg-[#080808] text-white flex items-center justify-center p-6">
+      <main className="flex min-h-screen items-center justify-center bg-[#080808] p-6 text-white">
         <div className="w-full max-w-md rounded-2xl border border-[#D4AF37]/40 bg-[#111111] p-8 text-center">
           <h1 className="text-3xl font-bold text-[#D4AF37]">
             VIVAHUB
@@ -176,15 +186,15 @@ export default function AccountPage() {
         <section className="rounded-2xl border border-[#D4AF37]/40 bg-[#111111] p-6 shadow-2xl sm:p-8">
           <div className="mb-8 text-center">
             <div className="relative mx-auto flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-2 border-[#D4AF37] bg-[#222222]">
-  src={profile.avatar_url}
-  alt="Profile"
-  fill
-  unoptimized
-  className="object-cover"
-/>
-              
-        
-          :    (  
+              {profile.avatar_url ? (
+                <Image
+                  src={profile.avatar_url}
+                  alt="Profile"
+                  fill
+                  unoptimized
+                  className="object-cover"
+                />
+              ) : (
                 <span className="text-3xl font-bold text-[#D4AF37]">
                   {profile.display_name.charAt(0).toUpperCase() || "V"}
                 </span>
@@ -309,10 +319,7 @@ export default function AccountPage() {
             >
               {saving ? "Saving..." : "Save Changes"}
             </button>
-          </form>import { useEffect, useState, type FormEvent } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { supabase } from "@/lib/supabase";
+          </form>
         </section>
 
         <footer className="mt-8 text-center text-sm text-gray-500">
@@ -322,4 +329,4 @@ import { supabase } from "@/lib/supabase";
     </main>
   );
     }
-          
+    

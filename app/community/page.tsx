@@ -744,3 +744,5 @@ export default function CommunityPage() {
       </div>
     </main>
   
+);
+}

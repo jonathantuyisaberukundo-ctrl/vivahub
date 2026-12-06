@@ -687,4 +687,36 @@ export default function CommunityPage() {
                         }
                         style={{
                           background: gold,
-                          color: "#080
+                          color: "#080808",
+                          border: "none",
+                          borderRadius: "8px",
+                          padding: "0 13px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                          opacity: activeComment === post.id ? 0.5 : 1,
+                        }}
+                      >
+                        {activeComment === post.id ? "..." : "Send"}
+                      </button>
+                    </div>
+                  )}
+
+                  {!userId && (
+                    <p
+                      style={{
+                        color: "#888",
+                        fontSize: "12px",
+                        marginTop: "12px",
+                      }}
+                    >
+                      Sign in to join the conversation.
+                    </p>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+      </div>
+    </main>
+  );
+}

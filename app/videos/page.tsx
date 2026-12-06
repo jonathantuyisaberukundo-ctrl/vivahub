@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
 type Video = {
@@ -33,6 +34,26 @@ const [message, setMessage] = useState("");
 useEffect(() => {
 let active = true;
 
+async function loadVideos() {
+  const { data, error } = await supabase
+    .from("videos")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(30);
+
+  if (!active) return;
+
+  if (error) {
+    setMessage(
+      "Unable to load videos. Please check the video database setup."
+    );
+  } else {
+    setVideos((data || []) as Video[]);
+  }
+
+  setLoading(false);
+}
+
 async function initialize() {
   const { data, error } = await supabase.auth.getUser();
 
@@ -44,25 +65,7 @@ async function initialize() {
   if (!active) return;
 
   setUserId(data.user.id);
-  await loadVideos(active);
-}
-
-async function loadVideos(isActive: boolean) {
-  const { data, error } = await supabase
-    .from("videos")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(30);
-
-  if (!isActive) return;
-
-  if (error) {
-    setMessage("Unable to load videos. Please check the video database setup.");
-  } else {
-    setVideos((data || []) as Video[]);
-  }
-
-  setLoading(false);
+  await loadVideos();
 }
 
 initialize();
@@ -95,6 +98,21 @@ setMessage("");
 
 }
 
+async function refreshVideos() {
+const { data, error } = await supabase
+.from("videos")
+.select("*")
+.order("created_at", { ascending: false })
+.limit(30);
+
+if (!error && data) {
+  setVideos(data as Video[]);
+} else if (error) {
+  setMessage("Unable to refresh videos.");
+}
+
+}
+
 async function uploadVideo(event: React.FormEvent<HTMLFormElement>) {
 event.preventDefault();
 
@@ -107,7 +125,9 @@ setUploading(true);
 setProgress(0);
 setMessage("");
 
-const extension = selectedFile.name.split(".").pop()?.toLowerCase() || "mp4";
+const extension =
+  selectedFile.name.split(".").pop()?.toLowerCase() || "mp4";
+
 const filePath = `${userId}/${crypto.randomUUID()}.${extension}`;
 
 try {
@@ -119,7 +139,9 @@ try {
       upsert: false,
     });
 
-  if (uploadError) throw uploadError;
+  if (uploadError) {
+    throw uploadError;
+  }
 
   setProgress(100);
 
@@ -143,30 +165,21 @@ try {
   setDescription("");
   setSelectedFile(null);
 
-  if (fileInput.current) fileInput.current.value = "";
+  if (fileInput.current) {
+    fileInput.current.value = "";
+  }
 
   setMessage("Video uploaded successfully.");
   await refreshVideos();
 } catch (error) {
   const errorMessage =
-    error instanceof Error ? error.message : "An unexpected error occurred.";
+    error instanceof Error
+      ? error.message
+      : "An unexpected error occurred.";
 
   setMessage(`Upload failed: ${errorMessage}`);
 } finally {
   setUploading(false);
-}
-
-}
-
-async function refreshVideos() {
-const { data, error } = await supabase
-.from("videos")
-.select("*")
-.order("created_at", { ascending: false })
-.limit(30);
-
-if (!error && data) {
-  setVideos(data as Video[]);
 }
 
 }
@@ -211,7 +224,7 @@ flexWrap: "wrap",
 gap: 12,
 }}
 >
-<a
+<Link
 href="/"
 style={{
 color: "#D6AD55",
@@ -221,16 +234,31 @@ textDecoration: "none",
 }}
 >
 VIVAHUB
-</a>
+</Link>
 
-    <a href="/" style={{ color: "#D6AD55", textDecoration: "none" }}>
+    <Link
+      href="/"
+      style={{ color: "#D6AD55", textDecoration: "none" }}
+    >
       Back to Home
-    </a>
+    </Link>
   </header>
 
-  <section style={{ maxWidth: 950, margin: "auto", padding: "35px 16px" }}>
+  <section
+    style={{
+      maxWidth: 950,
+      margin: "auto",
+      padding: "35px 16px",
+    }}
+  >
     <div style={{ marginBottom: 30 }}>
-      <p style={{ color: "#D6AD55", letterSpacing: 3, fontSize: 12 }}>
+      <p
+        style={{
+          color: "#D6AD55",
+          letterSpacing: 3,
+          fontSize: 12,
+        }}
+      >
         WATCH · SHARE · DISCOVER
       </p>
 
@@ -239,13 +267,15 @@ VIVAHUB
       </h1>
 
       <p style={{ color: "#aaa", lineHeight: 1.7 }}>
-        Discover videos, share your creativity and connect with the VIVAHUB
-        community.
+        Discover videos, share your creativity and connect with the
+        VIVAHUB community.
       </p>
     </div>
 
     <section style={{ ...panel, marginBottom: 30 }}>
-      <h2 style={{ color: "#D6AD55", marginTop: 0 }}>Upload a Video</h2>
+      <h2 style={{ color: "#D6AD55", marginTop: 0 }}>
+        Upload a Video
+      </h2>
 
       <form onSubmit={uploadVideo}>
         <label>
@@ -263,7 +293,11 @@ VIVAHUB
         <label style={{ display: "block", marginTop: 18 }}>
           Description
           <textarea
-            style={{ ...field, minHeight: 90, resize: "vertical" }}
+            style={{
+              ...field,
+              minHeight: 90,
+              resize: "vertical",
+            }}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             placeholder="Describe your video"
@@ -313,8 +347,9 @@ VIVAHUB
                 }}
               />
             </div>
+
             <p style={{ color: "#D6AD55", fontSize: 13 }}>
-              Uploading: {progress}%
+              Uploading...
             </p>
           </div>
         )}
@@ -339,7 +374,14 @@ VIVAHUB
       </form>
 
       {message && (
-        <p style={{ color: message.includes("successfully") ? "#8bd49b" : "#ff8585", lineHeight: 1.6 }}>
+        <p
+          style={{
+            color: message.includes("successfully")
+              ? "#8bd49b"
+              : "#ff8585",
+            lineHeight: 1.6,
+          }}
+        >
           {message}
         </p>
       )}
@@ -364,6 +406,7 @@ VIVAHUB
           border: "1px solid #D6AD55",
           borderRadius: 8,
           padding: "9px 14px",
+          cursor: "pointer",
         }}
       >
         Refresh
@@ -373,7 +416,13 @@ VIVAHUB
     {loading ? (
       <p style={{ color: "#aaa" }}>Loading videos...</p>
     ) : videos.length === 0 ? (
-      <div style={{ ...panel, textAlign: "center", padding: 35 }}>
+      <div
+        style={{
+          ...panel,
+          textAlign: "center",
+          padding: 35,
+        }}
+      >
         <h3>No videos yet</h3>
         <p style={{ color: "#999" }}>
           Be the first creator to share a video.
@@ -396,7 +445,12 @@ VIVAHUB
               }}
             />
 
-            <h3 style={{ color: "#D6AD55", marginBottom: 8 }}>
+            <h3
+              style={{
+                color: "#D6AD55",
+                marginBottom: 8,
+              }}
+            >
               {video.title}
             </h3>
 
@@ -417,4 +471,4 @@ VIVAHUB
 </main>
 
 );
-  }
+    }

@@ -10,56 +10,65 @@ const services = [
     number: "01",
     icon: "♡",
     title: "Matching & Dating",
-    description: "Meet people, discover connections and build meaningful relationships.",
+    description:
+      "Meet people, discover connections and build meaningful relationships.",
     status: "Coming Soon",
   },
   {
     number: "02",
     icon: "◎",
     title: "Community",
-    description: "Join communities, share ideas and connect with people who share your interests.",
-    status: "Coming Soon",
+    description:
+      "Join communities, share ideas and connect with people who share your interests.",
+    status: "Available",
+    href: "/community",
   },
   {
     number: "03",
     icon: "▶",
     title: "Videos & Entertainment",
-    description: "Discover videos, entertainment and content from creators.",
+    description:
+      "Discover videos, entertainment and content from creators.",
     status: "Coming Soon",
   },
   {
     number: "04",
     icon: "✉",
     title: "Private Messaging",
-    description: "Chat, share messages and stay connected with other members.",
+    description:
+      "Chat, share messages and stay connected with other members.",
     status: "Coming Soon",
   },
   {
     number: "05",
     icon: "◉",
     title: "Voice & Video Calls",
-    description: "Connect through voice conversations and video calls.",
+    description:
+      "Connect through voice conversations and video calls.",
     status: "Coming Soon",
   },
   {
     number: "06",
     icon: "▣",
     title: "Marketplace",
-    description: "Discover products, services and opportunities from the community.",
+    description:
+      "Discover products, services and opportunities from the community.",
     status: "Coming Soon",
   },
   {
     number: "07",
     icon: "★",
     title: "Creator Studio",
-    description: "Build your audience, publish content and explore creator opportunities.",
+    description:
+      "Build your audience, publish content and explore creator opportunities.",
     status: "Coming Soon",
   },
   {
     number: "08",
     icon: "18+",
     title: "Adults Only",
-    description: "An age-restricted area with age verification, consent and safety controls.",
+    description:
+      "An age-restricted area with age verification, consent and safety controls.",
     status: "Age Restricted",
   },
 ];
@@ -186,6 +195,7 @@ export default function HomePage() {
                 >
                   My Profile
                 </Link>
+
                 <button
                   onClick={handleLogout}
                   style={{
@@ -349,95 +359,118 @@ export default function HomePage() {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 245px), 1fr))",
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(100%, 245px), 1fr))",
             gap: "22px",
           }}
         >
-          {services.map((service) => (
-            <article
-              key={service.number}
-              style={{
-                background:
-                  "linear-gradient(145deg, #191713 0%, #101010 100%)",
-                border: "1px solid #40341F",
-                borderRadius: "14px",
-                padding: "27px 23px",
-                minHeight: "245px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "flex-start",
-                boxSizing: "border-box",
-                boxShadow: "0 12px 30px rgba(0,0,0,0.25)",
-              }}
-            >
-              <div
-                style={{
-                  width: "52px",
-                  height: "52px",
-                  borderRadius: "12px",
-                  background: "#30250F",
-                  border: "1px solid #705A30",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: gold,
-                  fontSize: "23px",
-                  fontWeight: 900,
-                  marginBottom: "22px",
-                }}
-              >
-                {service.icon}
-              </div>
+          {services.map((service) => {
+            const cardStyle = {
+              background:
+                "linear-gradient(145deg, #191713 0%, #101010 100%)",
+              border: "1px solid #40341F",
+              borderRadius: "14px",
+              padding: "27px 23px",
+              minHeight: "245px",
+              display: "flex",
+              flexDirection: "column" as const,
+              alignItems: "flex-start" as const,
+              boxSizing: "border-box" as const,
+              boxShadow: "0 12px 30px rgba(0,0,0,0.25)",
+              textDecoration: "none",
+              cursor: service.href ? "pointer" : "default",
+              transition: "border-color 0.2s ease",
+              color: "inherit",
+            };
 
-              <div
-                style={{
-                  color: gold,
-                  fontSize: "10px",
-                  letterSpacing: "2px",
-                  marginBottom: "9px",
-                }}
-              >
-                SERVICE {service.number}
-              </div>
+            const cardContent = (
+              <>
+                <div
+                  style={{
+                    width: "52px",
+                    height: "52px",
+                    borderRadius: "12px",
+                    background: "#30250F",
+                    border: "1px solid #705A30",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    color: gold,
+                    fontSize: "23px",
+                    fontWeight: 900,
+                    marginBottom: "22px",
+                  }}
+                >
+                  {service.icon}
+                </div>
 
-              <h3
-                style={{
-                  color: "#FFFFFF",
-                  fontSize: "19px",
-                  margin: "0 0 12px",
-                  fontWeight: 800,
-                }}
-              >
-                {service.title}
-              </h3>
+                <div
+                  style={{
+                    color: gold,
+                    fontSize: "10px",
+                    letterSpacing: "2px",
+                    marginBottom: "9px",
+                  }}
+                >
+                  SERVICE {service.number}
+                </div>
 
-              <p
-                style={{
-                  color: "#B6B1A7",
-                  fontSize: "13px",
-                  lineHeight: 1.8,
-                  margin: "0 0 22px",
-                  flex: 1,
-                }}
-              >
-                {service.description}
-              </p>
+                <h3
+                  style={{
+                    color: "#FFFFFF",
+                    fontSize: "19px",
+                    margin: "0 0 12px",
+                    fontWeight: 800,
+                  }}
+                >
+                  {service.title}
+                </h3>
 
-              <span
-                style={{
-                  color: gold,
-                  borderTop: "1px solid #40341F",
-                  paddingTop: "13px",
-                  width: "100%",
-                  fontSize: "11px",
-                  fontWeight: 800,
-                  letterSpacing: "1px",
-                }}
+                <p
+                  style={{
+                    color: "#B6B1A7",
+                    fontSize: "13px",
+                    lineHeight: 1.8,
+                    margin: "0 0 22px",
+                    flex: 1,
+                  }}
+                >
+                  {service.description}
+                </p>
+
+                <span
+                  style={{
+                    color: service.href ? "#8BD49B" : gold,
+                    borderTop: "1px solid #40341F",
+                    paddingTop: "13px",
+                    width: "100%",
+                    fontSize: "11px",
+                    fontWeight: 800,
+                    letterSpacing: "1px",
+                  }}
+                >
+                  {service.href
+                    ? "AVAILABLE — OPEN COMMUNITY →"
+                    : service.status.toUpperCase()}
+                </span>
+              </>
+            );
+
+            return service.href ? (
+              <Link
+                key={service.number}
+                href={service.href}
+                aria-label={`Open ${service.title}`}
+                style={cardStyle}
               >
-                {service.status.toUpperCase()}
-              </span>
-            </article>
-          ))}
+                {cardContent}
+              </Link>
+            ) : (
+              <article key={service.number} style={cardStyle}>
+                {cardContent}
+              </article>
+            );
+          })}
         </div>
       </section>
 
@@ -579,6 +612,7 @@ export default function HomePage() {
           <Link href="/account" style={{ color: "#BDB8AC", fontSize: "12px" }}>
             My Profile
           </Link>
+
           <Link href="/auth" style={{ color: "#BDB8AC", fontSize: "12px" }}>
             Sign In
           </Link>
@@ -590,5 +624,5 @@ export default function HomePage() {
       </footer>
     </main>
   );
-        }
-          
+  }
+                

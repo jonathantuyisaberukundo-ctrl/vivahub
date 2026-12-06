@@ -170,20 +170,33 @@ try {
   }
 
   setMessage("Video uploaded successfully.");
-  await refreshVideos();
-} catch (error) {
-  const errorMessage =
-    error instanceof Error
-      ? error.message
-      : "An unexpected error occurred.";
+  await refreshVideos(); } catch (error: unknown) {
+  console.error("VIVAHUB VIDEO UPLOAD ERROR:", error);
 
-  setMessage(`Upload failed: ${errorMessage}`);
+  const details = error as {
+    message?: string;
+    error?: string;
+    details?: string;
+    hint?: string;
+    code?: string;
+    statusCode?: string;
+  };
+
+  const errorMessage =
+    details?.message ||
+    details?.error ||
+    details?.details ||
+    (error instanceof Error ? error.message : "") ||
+    JSON.stringify(error);
+
+  setMessage(
+    `Upload failed: ${errorMessage || "Unknown upload error"}` +
+    (details?.code ? ` | Code: ${details.code}` : "") +
+    (details?.statusCode ? ` | Status: ${details.statusCode}` : "")
+  );
 } finally {
   setUploading(false);
 }
-
-}
-
 const panel: React.CSSProperties = {
 background: "#151515",
 border: "1px solid #393024",

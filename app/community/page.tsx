@@ -30,78 +30,83 @@ export default function CommunityPage() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
   const [likes, setLikes] = useState<Like[]>([]);
+
   const [draft, setDraft] = useState("");
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
+  const [commentDrafts, setCommentDrafts] = useState<
+    Record<string, string>
+  >({});
+
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [activeLike, setActiveLike] = useState("");
+  const [activeComment, setActiveComment] = useState("");
+
+  const gold = "#D6AD55";
 
   const loadCommunity = useCallback(async () => {
     setLoading(true);
     setError("");
 
-    const { data: authData, error: authError } = await supabase.auth.getUser();
+    try {
+      const { data: authData } = await supabase.auth.getUser();
 
-    if (authError || !authData.user) {
-      setUserId("");
-      setPosts([]);
-      setComments([]);
-      setLikes([]);
-      setLoading(false);
-      return;
-    }
+      const currentUserId = authData.user?.id || "";
+      setUserId(currentUserId);
 
-    setUserId(authData.user.id);
+      const { data: postData, error: postError } =
+        await supabase
+          .from("community_posts")
+          .select("id, user_id, content, created_at")
+          .order("created_at", { ascending: false });
 
-    const { data: postData, error: postError } = await supabase
-      .from("community_posts")
-      .select("id, user_id, content, created_at")
-      .order("created_at", { ascending: false });
+      if (postError) throw postError;
 
-    if (postError) {
-      setError(postError.message);
-      setLoading(false);
-      return;
-    }
+      const postList = (postData || []) as Post[];
+      setPosts(postList);
 
-    const postList = (postData || []) as Post[];
-    setPosts(postList);
+      if (postList.length === 0) {
+        setComments([]);
+        setLikes([]);
+        return;
+      }
 
-    if (postList.length === 0) {
-      setComments([]);
-      setLikes([]);
-      setLoading(false);
-      return;
-    }
+      const postIds = postList.map((post) => post.id);
 
-    const postIds = postList.map((post) => post.id);
+      const [commentResult, likeResult] = await Promise.all([
+        supabase
+          .from("community_comment")
+          .select("id, post_id, user_id, content, created_at")
+          .in("post_id", postIds)
+          .order("created_at", { ascending: true }),
 
-    const [commentResult, likeResult] = await Promise.all([
-      supabase
-        .from("community_comments")
-        .select("id, post_id, user_id, content, created_at")
-        .in("post_id", postIds)
-        .order("created_at", { ascending: true }),
-      supabase
-        .from("community_likes")
-        .select("post_id, user_id")
-        .in("post_id", postIds),
-    ]);
+        supabase
+          .from("community_likes")
+          .select("post_id, user_id")
+          .in("post_id", postIds),
+      ]);
 
-    if (commentResult.error) {
-      setError(commentResult.error.message);
-    } else {
+      if (commentResult.error) {
+        throw commentResult.error;
+      }
+
+      if (likeResult.error) {
+        throw likeResult.error;
+      }
+
       setComments((commentResult.data || []) as Comment[]);
-    }
-
-    if (likeResult.error) {
-      setError(likeResult.error.message);
-    } else {
       setLikes((likeResult.data || []) as Like[]);
-    }
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Unable to load community.";
 
-    setLoading(false);
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -111,83 +116,116 @@ export default function CommunityPage() {
   async function createPost() {
     const content = draft.trim();
 
-    if (!content || !userId) return;
+    if (!content || !userId || posting) return;
 
     setPosting(true);
     setError("");
     setNotice("");
 
-    const { error: insertError } = await supabase
-      .from("community_posts")
-      .insert({
-        user_id: userId,
-        content,
-      });
+    try {
+      const { error: insertError } = await supabase
+        .from("community_posts")
+        .insert({
+          user_id: userId,
+          content,
+        });
 
-    if (insertError) {
-      setError(insertError.message);
-    } else {
+      if (insertError) throw insertError;
+
       setDraft("");
       setNotice("Your post has been published.");
-      await loadCommunity();
-    }
 
-    setPosting(false);
+      await loadCommunity();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to publish your post."
+      );
+    } finally {
+      setPosting(false);
+    }
   }
 
   async function toggleLike(postId: string) {
-    if (!userId) return;
+    if (!userId || activeLike) return;
 
+    setActiveLike(postId);
     setError("");
 
-    const alreadyLiked = likes.some(
-      (like) => like.post_id === postId && like.user_id === userId
-    );
+    try {
+      const alreadyLiked = likes.some(
+        (like) =>
+          like.post_id === postId &&
+          like.user_id === userId
+      );
 
-    const result = alreadyLiked
-      ? await supabase
-          .from("community_likes")
-          .delete()
-          .eq("post_id", postId)
-          .eq("user_id", userId)
-      : await supabase
-          .from("community_likes")
-          .insert({ post_id: postId, user_id: userId });
+      const result = alreadyLiked
+        ? await supabase
+            .from("community_likes")
+            .delete()
+            .eq("post_id", postId)
+            .eq("user_id", userId)
+        : await supabase
+            .from("community_likes")
+            .insert({
+              post_id: postId,
+              user_id: userId,
+            });
 
-    if (result.error) {
-      setError(result.error.message);
-    } else {
+      if (result.error) throw result.error;
+
       await loadCommunity();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to update like."
+      );
+    } finally {
+      setActiveLike("");
     }
   }
 
   async function addComment(postId: string) {
     const content = (commentDrafts[postId] || "").trim();
 
-    if (!content || !userId) return;
+    if (!content || !userId || activeComment) return;
 
+    setActiveComment(postId);
     setError("");
 
-    const { error: insertError } = await supabase
-      .from("community_comments")
-      .insert({
-        post_id: postId,
-        user_id: userId,
-        content,
-      });
+    try {
+      const { error: insertError } = await supabase
+        .from("community_comment")
+        .insert({
+          post_id: postId,
+          user_id: userId,
+          content,
+        });
 
-    if (insertError) {
-      setError(insertError.message);
-    } else {
+      if (insertError) throw insertError;
+
       setCommentDrafts((current) => ({
         ...current,
         [postId]: "",
       }));
+
       await loadCommunity();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to publish comment."
+      );
+    } finally {
+      setActiveComment("");
     }
   }
 
-  const gold = "#D6AD55";
+  const formatDate = (date: string) => {
+    return new Date(date).toLocaleString();
+  };
 
   return (
     <main
@@ -199,7 +237,14 @@ export default function CommunityPage() {
         fontFamily: "Arial, sans-serif",
       }}
     >
-      <div style={{ maxWidth: "760px", margin: "0 auto" }}>
+      <div
+        style={{
+          maxWidth: "760px",
+          margin: "0 auto",
+        }}
+      >
+        {/* HEADER */}
+
         <header
           style={{
             display: "flex",
@@ -223,7 +268,13 @@ export default function CommunityPage() {
             >
               VIVAHUB
             </Link>
-            <div style={{ color: "#AAA", fontSize: "12px" }}>
+
+            <div
+              style={{
+                color: "#AAA",
+                fontSize: "12px",
+              }}
+            >
               Community
             </div>
           </div>
@@ -243,14 +294,31 @@ export default function CommunityPage() {
           </Link>
         </header>
 
+        {/* INTRO */}
+
         <section style={{ marginBottom: "25px" }}>
-          <h1 style={{ color: gold, fontSize: "30px", marginBottom: "8px" }}>
+          <h1
+            style={{
+              color: gold,
+              fontSize: "30px",
+              marginBottom: "8px",
+            }}
+          >
             Community
           </h1>
-          <p style={{ color: "#AAA", lineHeight: 1.6 }}>
-            Connect, share your thoughts and join the conversation.
+
+          <p
+            style={{
+              color: "#AAA",
+              lineHeight: 1.6,
+            }}
+          >
+            Connect, share your thoughts and join
+            the conversation with the VIVAHUB community.
           </p>
         </section>
+
+        {/* AUTHENTICATION */}
 
         {!userId && !loading && (
           <section
@@ -262,12 +330,20 @@ export default function CommunityPage() {
               marginBottom: "24px",
             }}
           >
-            <h3 style={{ color: gold, marginTop: 0 }}>
-              Sign in to join the community
+            <h3
+              style={{
+                color: gold,
+                marginTop: 0,
+              }}
+            >
+              Join the Community
             </h3>
+
             <p style={{ color: "#CCC" }}>
-              You need an account to publish posts, comment and like posts.
+              Sign in to publish posts, comment and like
+              community posts.
             </p>
+
             <Link
               href="/auth"
               style={{
@@ -285,6 +361,8 @@ export default function CommunityPage() {
           </section>
         )}
 
+        {/* CREATE POST */}
+
         {userId && (
           <section
             style={{
@@ -295,13 +373,20 @@ export default function CommunityPage() {
               marginBottom: "25px",
             }}
           >
-            <h3 style={{ color: gold, marginTop: 0 }}>
-              Create a post
+            <h3
+              style={{
+                color: gold,
+                marginTop: 0,
+              }}
+            >
+              Create a Post
             </h3>
 
             <textarea
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) =>
+                setDraft(event.target.value)
+              }
               placeholder="What would you like to share?"
               maxLength={5000}
               rows={4}
@@ -328,32 +413,49 @@ export default function CommunityPage() {
                 gap: "10px",
               }}
             >
-              <span style={{ color: "#888", fontSize: "12px" }}>
-                {draft.length}/5000
-              </span>
+                <span
+                  style={{
+                    color: "#888",
+                    fontSize: "12px",
+                  }}
+                >
+                  {draft.length}/5000
+                </span>
 
-              <button
-                onClick={createPost}
-                disabled={posting || !draft.trim()}
-                style={{
-                  background: gold,
-                  color: "#080808",
-                  border: "none",
-                  borderRadius: "8px",
-                  padding: "11px 20px",
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  opacity: posting || !draft.trim() ? 0.5 : 1,
-                }}
-              >
-                {posting ? "Publishing..." : "Publish Post"}
-              </button>
+                <button
+                  onClick={createPost}
+                  disabled={posting || !draft.trim()}
+                  style={{
+                    background: gold,
+                    color: "#080808",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "11px 20px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    opacity:
+                      posting || !draft.trim() ? 0.5 : 1,
+                  }}
+                >
+                  {posting ? "Publishing..." : "Publish Post"}
+                </button>
             </div>
           </section>
         )}
 
+        {/* NOTIFICATIONS */}
+
         {notice && (
-          <p style={{ color: "#8BD49B" }}>{notice}</p>
+          <p
+            style={{
+              color: "#8BD49B",
+              background: "#102016",
+              padding: "12px",
+              borderRadius: "8px",
+            }}
+          >
+            {notice}
+          </p>
         )}
 
         {error && (
@@ -370,6 +472,8 @@ export default function CommunityPage() {
           </p>
         )}
 
+        {/* FEED HEADER */}
+
         <div
           style={{
             display: "flex",
@@ -378,12 +482,18 @@ export default function CommunityPage() {
             marginBottom: "16px",
           }}
         >
-          <h2 style={{ color: gold, fontSize: "20px" }}>
+          <h2
+            style={{
+              color: gold,
+              fontSize: "20px",
+            }}
+          >
             Community Feed
           </h2>
 
           <button
             onClick={loadCommunity}
+            disabled={loading}
             style={{
               background: "transparent",
               color: gold,
@@ -393,13 +503,19 @@ export default function CommunityPage() {
               cursor: "pointer",
             }}
           >
-            Refresh
+            {loading ? "Loading..." : "Refresh"}
           </button>
         </div>
 
+        {/* LOADING */}
+
         {loading && (
-          <p style={{ color: "#AAA" }}>Loading community posts...</p>
+          <p style={{ color: "#AAA" }}>
+            Loading community posts...
+          </p>
         )}
+
+        {/* EMPTY FEED */}
 
         {!loading && posts.length === 0 && (
           <div
@@ -412,10 +528,18 @@ export default function CommunityPage() {
               color: "#AAA",
             }}
           >
-            <h3 style={{ color: gold }}>No posts yet</h3>
-            <p>Be the first to share something with the community.</p>
+            <h3 style={{ color: gold }}>
+              No Posts Yet
+            </h3>
+
+            <p>
+              Be the first to share something with
+              the community.
+            </p>
           </div>
         )}
+
+        {/* POSTS */}
 
         {!loading &&
           posts.map((post) => {
@@ -442,21 +566,32 @@ export default function CommunityPage() {
                   marginBottom: "18px",
                 }}
               >
+                {/* POST AUTHOR */}
+
                 <div
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
                     gap: "10px",
                     marginBottom: "14px",
+                    flexWrap: "wrap",
                   }}
                 >
                   <strong style={{ color: gold }}>
                     VIVAHUB Member
                   </strong>
-                  <span style={{ color: "#888", fontSize: "11px" }}>
-                    {new Date(post.created_at).toLocaleString()}
+
+                  <span
+                    style={{
+                      color: "#888",
+                      fontSize: "11px",
+                    }}
+                  >
+                    {formatDate(post.created_at)}
                   </span>
                 </div>
+
+                {/* POST CONTENT */}
 
                 <p
                   style={{
@@ -469,10 +604,13 @@ export default function CommunityPage() {
                   {post.content}
                 </p>
 
+                {/* LIKE AND COMMENT COUNTS */}
+
                 <div
                   style={{
                     display: "flex",
                     gap: "18px",
+                    flexWrap: "wrap",
                     borderTop: "1px solid #302719",
                     borderBottom: "1px solid #302719",
                     padding: "12px 0",
@@ -481,22 +619,36 @@ export default function CommunityPage() {
                 >
                   <button
                     onClick={() => toggleLike(post.id)}
-                    disabled={!userId}
+                    disabled={!userId || activeLike === post.id}
                     style={{
                       background: "transparent",
                       border: "none",
                       color: likedByMe ? gold : "#CCC",
                       cursor: userId ? "pointer" : "default",
                       fontWeight: 700,
+                      opacity:
+                        activeLike === post.id ? 0.5 : 1,
                     }}
                   >
-                    {likedByMe ? "♥ Liked" : "♡ Like"} ({postLikes.length})
+                    {activeLike === post.id
+                      ? "Updating..."
+                      : likedByMe
+                      ? "♥ Liked"
+                      : "♡ Like"}{" "}
+                    ({postLikes.length})
                   </button>
 
-                  <span style={{ color: "#AAA", fontSize: "13px" }}>
+                  <span
+                    style={{
+                      color: "#AAA",
+                      fontSize: "13px",
+                    }}
+                  >
                     {postComments.length} Comments
                   </span>
                 </div>
+
+                {/* COMMENTS */}
 
                 <div style={{ marginTop: "15px" }}>
                   {postComments.map((comment) => (
@@ -509,23 +661,49 @@ export default function CommunityPage() {
                         marginBottom: "9px",
                       }}
                     >
-                      <strong style={{ color: gold, fontSize: "12px" }}>
+                      <strong
+                        style={{
+                          color: gold,
+                          fontSize: "12px",
+                        }}
+                      >
                         Community Member
                       </strong>
+
                       <p
                         style={{
                           margin: "6px 0 0",
                           color: "#DDD",
                           overflowWrap: "anywhere",
+                          lineHeight: 1.6,
                         }}
                       >
                         {comment.content}
                       </p>
+
+                      <span
+                        style={{
+                          display: "block",
+                          color: "#777",
+                          fontSize: "10px",
+                          marginTop: "7px",
+                        }}
+                      >
+                        {formatDate(comment.created_at)}
+                      </span>
                     </div>
                   ))}
 
+                  {/* COMMENT INPUT */}
+
                   {userId && (
-                    <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "8px",
+                        marginTop: "12px",
+                      }}
+                    >
                       <input
                         value={commentDrafts[post.id] || ""}
                         onChange={(event) =>
@@ -534,6 +712,15 @@ export default function CommunityPage() {
                             [post.id]: event.target.value,
                           }))
                         }
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "Enter" &&
+                            !event.shiftKey
+                          ) {
+                            event.preventDefault();
+                            addComment(post.id);
+                          }
+                        }}
                         placeholder="Write a comment..."
                         maxLength={2000}
                         style={{
@@ -549,7 +736,10 @@ export default function CommunityPage() {
 
                       <button
                         onClick={() => addComment(post.id)}
-                        disabled={!(commentDrafts[post.id] || "").trim()}
+                        disabled={
+                          !(commentDrafts[post.id] || "").trim() ||
+                          activeComment === post.id
+                        }
                         style={{
                           background: gold,
                           color: "#080808",
@@ -558,18 +748,10 @@ export default function CommunityPage() {
                           padding: "0 13px",
                           fontWeight: 700,
                           cursor: "pointer",
+                          opacity:
+                            activeComment === post.id ? 0.5 : 1,
                         }}
                       >
-                        Send
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-      </div>
-    </main>
-  );
-    }
-                                    
+                        {activeComment === post.id
+                          ? "..."
+                  

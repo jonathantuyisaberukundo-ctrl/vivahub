@@ -50,7 +50,10 @@ export default function CommunityPage() {
     setError("");
 
     try {
-      const { data: authData } = await supabase.auth.getUser();
+      const { data: authData, error: authError } =
+        await supabase.auth.getUser();
+
+      if (authError) throw authError;
 
       const currentUserId = authData.user?.id || "";
       setUserId(currentUserId);
@@ -87,23 +90,17 @@ export default function CommunityPage() {
           .in("post_id", postIds),
       ]);
 
-      if (commentResult.error) {
-        throw commentResult.error;
-      }
-
-      if (likeResult.error) {
-        throw likeResult.error;
-      }
+      if (commentResult.error) throw commentResult.error;
+      if (likeResult.error) throw likeResult.error;
 
       setComments((commentResult.data || []) as Comment[]);
       setLikes((likeResult.data || []) as Like[]);
     } catch (err) {
-      const message =
+      setError(
         err instanceof Error
           ? err.message
-          : "Unable to load community.";
-
-      setError(message);
+          : "Unable to load community."
+      );
     } finally {
       setLoading(false);
     }
@@ -223,9 +220,9 @@ export default function CommunityPage() {
     }
   }
 
-  const formatDate = (date: string) => {
+  function formatDate(date: string) {
     return new Date(date).toLocaleString();
-  };
+  }
 
   return (
     <main
@@ -318,7 +315,7 @@ export default function CommunityPage() {
           </p>
         </section>
 
-        {/* AUTHENTICATION */}
+        {/* SIGN IN */}
 
         {!userId && !loading && (
           <section
@@ -330,18 +327,12 @@ export default function CommunityPage() {
               marginBottom: "24px",
             }}
           >
-            <h3
-              style={{
-                color: gold,
-                marginTop: 0,
-              }}
-            >
+            <h3 style={{ color: gold, marginTop: 0 }}>
               Join the Community
             </h3>
 
             <p style={{ color: "#CCC" }}>
-              Sign in to publish posts, comment and like
-              community posts.
+              Sign in to publish posts, comment and like posts.
             </p>
 
             <Link
@@ -373,20 +364,13 @@ export default function CommunityPage() {
               marginBottom: "25px",
             }}
           >
-            <h3
-              style={{
-                color: gold,
-                marginTop: 0,
-              }}
-            >
+            <h3 style={{ color: gold, marginTop: 0 }}>
               Create a Post
             </h3>
 
             <textarea
               value={draft}
-              onChange={(event) =>
-                setDraft(event.target.value)
-              }
+              onChange={(event) => setDraft(event.target.value)}
               placeholder="What would you like to share?"
               maxLength={5000}
               rows={4}
@@ -413,32 +397,26 @@ export default function CommunityPage() {
                 gap: "10px",
               }}
             >
-                <span
-                  style={{
-                    color: "#888",
-                    fontSize: "12px",
-                  }}
-                >
-                  {draft.length}/5000
-                </span>
+              <span style={{ color: "#888", fontSize: "12px" }}>
+                {draft.length}/5000
+              </span>
 
-                <button
-                  onClick={createPost}
-                  disabled={posting || !draft.trim()}
-                  style={{
-                    background: gold,
-                    color: "#080808",
-                    border: "none",
-                    borderRadius: "8px",
-                    padding: "11px 20px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    opacity:
-                      posting || !draft.trim() ? 0.5 : 1,
-                  }}
-                >
-                  {posting ? "Publishing..." : "Publish Post"}
-                </button>
+              <button
+                onClick={createPost}
+                disabled={posting || !draft.trim()}
+                style={{
+                  background: gold,
+                  color: "#080808",
+                  border: "none",
+                  borderRadius: "8px",
+                  padding: "11px 20px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  opacity: posting || !draft.trim() ? 0.5 : 1,
+                }}
+              >
+                {posting ? "Publishing..." : "Publish Post"}
+              </button>
             </div>
           </section>
         )}
@@ -482,12 +460,7 @@ export default function CommunityPage() {
             marginBottom: "16px",
           }}
         >
-          <h2
-            style={{
-              color: gold,
-              fontSize: "20px",
-            }}
-          >
+          <h2 style={{ color: gold, fontSize: "20px" }}>
             Community Feed
           </h2>
 
@@ -528,18 +501,15 @@ export default function CommunityPage() {
               color: "#AAA",
             }}
           >
-            <h3 style={{ color: gold }}>
-              No Posts Yet
-            </h3>
+            <h3 style={{ color: gold }}>No Posts Yet</h3>
 
             <p>
-              Be the first to share something with
-              the community.
+              Be the first to share something with the community.
             </p>
           </div>
         )}
 
-        {/* POSTS */}
+        {/* COMMUNITY POSTS */}
 
         {!loading &&
           posts.map((post) => {
@@ -566,7 +536,7 @@ export default function CommunityPage() {
                   marginBottom: "18px",
                 }}
               >
-                {/* POST AUTHOR */}
+                {/* AUTHOR */}
 
                 <div
                   style={{
@@ -591,7 +561,7 @@ export default function CommunityPage() {
                   </span>
                 </div>
 
-                {/* POST CONTENT */}
+                {/* CONTENT */}
 
                 <p
                   style={{
@@ -604,7 +574,7 @@ export default function CommunityPage() {
                   {post.content}
                 </p>
 
-                {/* LIKE AND COMMENT COUNTS */}
+                {/* LIKES */}
 
                 <div
                   style={{
@@ -626,15 +596,14 @@ export default function CommunityPage() {
                       color: likedByMe ? gold : "#CCC",
                       cursor: userId ? "pointer" : "default",
                       fontWeight: 700,
-                      opacity:
-                        activeLike === post.id ? 0.5 : 1,
+                      opacity: activeLike === post.id ? 0.5 : 1,
                     }}
                   >
                     {activeLike === post.id
                       ? "Updating..."
                       : likedByMe
-                      ? "♥ Liked"
-                      : "♡ Like"}{" "}
+                        ? "♥ Liked"
+                        : "♡ Like"}{" "}
                     ({postLikes.length})
                   </button>
 
@@ -752,6 +721,26 @@ export default function CommunityPage() {
                             activeComment === post.id ? 0.5 : 1,
                         }}
                       >
-                        {activeComment === post.id
-                          ? "..."
-                  
+                        {activeComment === post.id ? "..." : "Send"}
+                      </button>
+                    </div>
+                  )}
+
+                  {!userId && (
+                    <p
+                      style={{
+                        color: "#888",
+                        fontSize: "12px",
+                        marginTop: "12px",
+                      }}
+                    >
+                      Sign in to join the conversation.
+                    </p>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+      </div>
+    </main>
+  

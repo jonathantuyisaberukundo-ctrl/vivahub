@@ -9,10 +9,12 @@ import { supabase } from "@/lib/supabase";
 
 type Video = {
   id: string;
-  user_id: string;
+  creator_id: string;
   title: string;
   description: string | null;
   video_url: string;
+  thumbnail_url?: string | null;
+  status?: string;
   created_at: string;
 };
 
@@ -178,12 +180,14 @@ export default function VideosPage() {
         throw new Error("Could not generate the public video URL.");
       }
 
-      const { error: databaseError } = await supabase.from("videos").insert({
-        user_id: userId,
-        title: title.trim(),
-        description: description.trim() || null,
-        video_url: publicData.publicUrl,
-      });
+      const { error: databaseError } = await supabase
+        .from("videos")
+        .insert({
+          creator_id: userId,
+          title: title.trim(),
+          description: description.trim() || null,
+          video_url: publicData.publicUrl,
+        });
 
       if (databaseError) {
         throw databaseError;
@@ -306,7 +310,7 @@ export default function VideosPage() {
           </p>
 
           <h1 style={{ fontSize: 36, margin: "10px 0" }}>
-            Videos & Entertainment
+            Videos &amp; Entertainment
           </h1>
 
           <p style={{ color: "#aaa", lineHeight: 1.7 }}>
@@ -515,5 +519,5 @@ export default function VideosPage() {
       </section>
     </main>
   );
-                                                           }
-        
+}
+  

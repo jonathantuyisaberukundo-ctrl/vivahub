@@ -33,24 +33,18 @@ export default function CommunityPage() {
 
   const [draft, setDraft] = useState("");
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-
   const [loading, setLoading] = useState(true);
   const [posting, setPosting] = useState(false);
-  const [error, setError] = useState("");
-  const [commentError, setCommentError] = useState("");
-  const [likeError, setLikeError] = useState("");
-  const [notice, setNotice] = useState("");
-
   const [activeLike, setActiveLike] = useState("");
   const [activeComment, setActiveComment] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   const gold = "#D6AD55";
 
   const loadCommunity = useCallback(async () => {
     setLoading(true);
     setError("");
-    setCommentError("");
-    setLikeError("");
 
     try {
       const { data: authData, error: authError } =
@@ -79,11 +73,9 @@ export default function CommunityPage() {
 
       const postIds = postList.map((post) => post.id);
 
-      // Load comments and likes separately.
-      // A comments permission error must not stop likes from loading.
       const [commentResult, likeResult] = await Promise.all([
         supabase
-          .from("community_comment")
+          .from("community_comments")
           .select("id, post_id, user_id, content, created_at")
           .in("post_id", postIds)
           .order("created_at", { ascending: true }),
@@ -96,17 +88,17 @@ export default function CommunityPage() {
 
       if (commentResult.error) {
         setComments([]);
-        setCommentError(
-          `Comments could not be loaded: ${commentResult.error.message}`
-        );
+        setError("Comments: " + commentResult.error.message);
       } else {
         setComments((commentResult.data || []) as Comment[]);
       }
 
       if (likeResult.error) {
         setLikes([]);
-        setLikeError(
-          `Likes could not be loaded: ${likeResult.error.message}`
+        setError((current) =>
+          current
+            ? current + " | Likes: " + likeResult.error!.message
+            : "Likes: " + likeResult.error!.message
         );
       } else {
         setLikes((likeResult.data || []) as Like[]);
@@ -159,59 +151,31 @@ export default function CommunityPage() {
     if (!userId || activeLike) return;
 
     setActiveLike(postId);
-    setLikeError("");
+    setError("");
 
     try {
-      // Check the database directly instead of relying on possibly stale state.
-      const { data: existingLikes, error: checkError } = await supabase
-        .from("community_likes")
-        .select("post_id, user_id")
-        .eq("post_id", postId)
-        .eq("user_id", userId)
-        .limit(1);
+      const alreadyLiked = likes.some(
+        (like) => like.post_id === postId && like.user_id === userId
+      );
 
-      if (checkError) throw checkError;
+      const result = alreadyLiked
+        ? await supabase
+            .from("community_likes")
+            .delete()
+            .eq("post_id", postId)
+            .eq("user_id", userId)
+        : await supabase
+            .from("community_likes")
+            .insert({
+              post_id: postId,
+              user_id: userId,
+            });
 
-      const alreadyLiked = (existingLikes || []).length > 0;
+      if (result.error) throw result.error;
 
-      if (alreadyLiked) {
-        const { error: deleteError } = await supabase
-          .from("community_likes")
-          .delete()
-          .eq("post_id", postId)
-          .eq("user_id", userId);
-
-        if (deleteError) throw deleteError;
-
-        setLikes((current) =>
-          current.filter(
-            (like) =>
-              !(like.post_id === postId && like.user_id === userId)
-          )
-        );
-      } else {
-        const { error: insertError } = await supabase
-          .from("community_likes")
-          .insert({
-            post_id: postId,
-            user_id: userId,
-          });
-
-        if (insertError) throw insertError;
-
-        setLikes((current) => {
-          const alreadyInState = current.some(
-            (like) =>
-              like.post_id === postId && like.user_id === userId
-          );
-
-          if (alreadyInState) return current;
-
-          return [...current, { post_id: postId, user_id: userId }];
-        });
-      }
+      await loadCommunity();
     } catch (err) {
-      setLikeError(
+      setError(
         err instanceof Error ? err.message : "Unable to update like."
       );
     } finally {
@@ -225,38 +189,31 @@ export default function CommunityPage() {
     if (!content || !userId || activeComment) return;
 
     setActiveComment(postId);
-    setCommentError("");
+    setError("");
+    setNotice("");
 
     try {
-      // Generate the comment ID because the database column has no default.
-      const newComment: Comment = {
-        id: crypto.randomUUID(),
-        post_id: postId,
-        user_id: userId,
-        content,
-        created_at: new Date().toISOString(),
-      };
-
       const { error: insertError } = await supabase
-        .from("community_comment")
+        .from("community_comments")
         .insert({
-          id: newComment.id,
-          post_id: newComment.post_id,
-          user_id: newComment.user_id,
-          content: newComment.content,
+          id: crypto.randomUUID(),
+          post_id: postId,
+          user_id: userId,
+          content,
+          created_at: new Date().toISOString(),
         });
 
       if (insertError) throw insertError;
-
-      // Show the comment immediately without depending on a follow-up SELECT.
-      setComments((current) => [...current, newComment]);
 
       setCommentDrafts((current) => ({
         ...current,
         [postId]: "",
       }));
+
+      setNotice("Your comment has been published.");
+      await loadCommunity();
     } catch (err) {
-      setCommentError(
+      setError(
         err instanceof Error ? err.message : "Unable to publish comment."
       );
     } finally {
@@ -302,7 +259,9 @@ export default function CommunityPage() {
             >
               VIVAHUB
             </Link>
-            <div style={{ color: "#AAA", fontSize: "12px" }}>Community</div>
+            <div style={{ color: "#AAA", fontSize: "12px" }}>
+              Community
+            </div>
           </div>
 
           <Link
@@ -340,7 +299,9 @@ export default function CommunityPage() {
               marginBottom: "24px",
             }}
           >
-            <h3 style={{ color: gold, marginTop: 0 }}>Join the Community</h3>
+            <h3 style={{ color: gold, marginTop: 0 }}>
+              Join the Community
+            </h3>
             <p style={{ color: "#CCC" }}>
               Sign in to publish posts, comment and like posts.
             </p>
@@ -372,6 +333,7 @@ export default function CommunityPage() {
             }}
           >
             <h3 style={{ color: gold, marginTop: 0 }}>Create a Post</h3>
+
             <textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
@@ -404,6 +366,7 @@ export default function CommunityPage() {
               <span style={{ color: "#888", fontSize: "12px" }}>
                 {draft.length}/5000
               </span>
+
               <button
                 onClick={createPost}
                 disabled={posting || !draft.trim()}
@@ -451,34 +414,6 @@ export default function CommunityPage() {
           </p>
         )}
 
-        {likeError && (
-          <p
-            style={{
-              color: "#FF7777",
-              background: "#281313",
-              padding: "12px",
-              borderRadius: "8px",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {likeError}
-          </p>
-        )}
-
-        {commentError && (
-          <p
-            style={{
-              color: "#FF7777",
-              background: "#281313",
-              padding: "12px",
-              borderRadius: "8px",
-              overflowWrap: "anywhere",
-            }}
-          >
-            {commentError}
-          </p>
-        )}
-
         <div
           style={{
             display: "flex",
@@ -488,6 +423,7 @@ export default function CommunityPage() {
           }}
         >
           <h2 style={{ color: gold, fontSize: "20px" }}>Community Feed</h2>
+
           <button
             onClick={loadCommunity}
             disabled={loading}
@@ -528,7 +464,9 @@ export default function CommunityPage() {
               (comment) => comment.post_id === post.id
             );
 
-            const postLikes = likes.filter((like) => like.post_id === post.id);
+            const postLikes = likes.filter(
+              (like) => like.post_id === post.id
+            );
 
             const likedByMe = postLikes.some(
               (like) => like.user_id === userId
@@ -621,6 +559,7 @@ export default function CommunityPage() {
                       <strong style={{ color: gold, fontSize: "12px" }}>
                         Community Member
                       </strong>
+
                       <p
                         style={{
                           margin: "6px 0 0",
@@ -631,6 +570,7 @@ export default function CommunityPage() {
                       >
                         {comment.content}
                       </p>
+
                       <span
                         style={{
                           display: "block",
@@ -719,4 +659,5 @@ export default function CommunityPage() {
       </div>
     </main>
   );
-}
+                     }
+        

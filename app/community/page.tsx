@@ -75,7 +75,7 @@ export default function CommunityPage() {
 
       const [commentResult, likeResult] = await Promise.all([
         supabase
-          .from("community_comments")
+          .from("community_comment")
           .select("id, post_id, user_id, content, created_at")
           .in("post_id", postIds)
           .order("created_at", { ascending: true }),
@@ -194,7 +194,7 @@ export default function CommunityPage() {
 
     try {
       const { error: insertError } = await supabase
-        .from("community_comments")
+        .from("community_comment")
         .insert({
           id: crypto.randomUUID(),
           post_id: postId,
@@ -659,5 +659,4 @@ export default function CommunityPage() {
       </div>
     </main>
   );
-                     }
-        
+          }
